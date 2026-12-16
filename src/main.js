@@ -163,7 +163,8 @@ function setChord(deg, force = false) {
 
 window.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
-    if (song.sync) stopSync('');
+    if (!$('speed-menu').hidden) { toggleSpeedMenu(false); $('speed-btn').focus(); }
+    else if (song.sync) stopSync('');
     else if (!$('lyrics').hidden) closeLyrics();
     else if (!$('songs').hidden) closeSongs();
     else if (song.chart) toggleChart(false);
@@ -224,6 +225,7 @@ $('gear').addEventListener('click', () => {
 });
 document.addEventListener('click', (e) => {
   if (!e.target.closest('#view-menu') && !e.target.closest('#gear')) { $('view-menu').hidden = true; $('gear').setAttribute('aria-expanded', 'false'); }
+  if (!e.target.closest('.speed-wrap') && !$('speed-menu').hidden) toggleSpeedMenu(false);
 });
 
 // ---------- Song mode ----------
@@ -231,7 +233,6 @@ document.addEventListener('click', (e) => {
 // when a song has no lyrics yet) sit at the top; one line under the words of
 // the chord you're playing drains as its beats pass: when it runs out, change.
 // Play along moves at the song's tempo; Practice waits at every change.
-const SPEEDS = [1, 0.9, 0.8, 0.7, 0.6, 0.5];
 const song = {
   current: null, play: null, t: 0, status: 'idle', mode: 'practice', speed: 0.7,
   cheat: true, chart: false, waiting: false, built: { now: -1, next: -1 }
@@ -329,8 +330,18 @@ function playPause() {
   else song.status = 'running';
   renderSong();
 }
-function cycleSpeed() {
-  song.speed = SPEEDS[(SPEEDS.indexOf(song.speed) + 1) % SPEEDS.length];
+// Speed: a row of choices under the button, so any speed is two clicks away.
+function toggleSpeedMenu(open = $('speed-menu').hidden) {
+  $('speed-menu').hidden = !open;
+  $('speed-btn').setAttribute('aria-expanded', String(open));
+  if (open) {
+    const cur = $('speed-menu').querySelector('[aria-checked="true"]');
+    if (cur) cur.focus({ focusVisible: false });
+  }
+}
+function setSpeed(v) {
+  song.speed = v;
+  toggleSpeedMenu(false);
   renderSong();
 }
 function setMode(mode) {
@@ -436,6 +447,7 @@ function renderSong() {
   $('play-icon-play').style.display = running ? 'none' : '';
   $('restart-btn').style.visibility = song.status === 'paused' ? '' : 'hidden';
   $('speed-btn').textContent = 'Speed ' + Math.round(song.speed * 100) + '%';
+  $('speed-menu').querySelectorAll('[data-speed]').forEach((b) => b.setAttribute('aria-checked', String(Number(b.dataset.speed) === song.speed)));
   $('lyrics-btn').textContent = lyricsFor(song.current) ? 'Lyrics' : 'Add lyrics';
   if (song.chart) renderChart();
 }
@@ -751,7 +763,8 @@ $('chart-btn').addEventListener('click', () => toggleChart());
 $('chart-close').addEventListener('click', () => toggleChart(false));
 $('play-btn').addEventListener('click', playPause);
 $('restart-btn').addEventListener('click', () => { resetSong('running'); renderSong(); });
-$('speed-btn').addEventListener('click', cycleSpeed);
+$('speed-btn').addEventListener('click', () => toggleSpeedMenu());
+$('speed-menu').addEventListener('click', (e) => { const b = e.target.closest('[data-speed]'); if (b) setSpeed(Number(b.dataset.speed)); });
 
 // ---------- Lyrics dialog ----------
 // Paste words with chords; Lustre checks the chords against the song as you type.

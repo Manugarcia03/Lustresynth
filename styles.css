@@ -395,3 +395,15 @@ body.song-running:not(.pointer-awake) .top, body.song-running:not(.pointer-awake
 .menu-keys dt { color: #f4f4f6; font-weight: 500; font-variant-numeric: tabular-nums; }
 .menu-keys dd { margin: 0; color: #8e8e98; }
 .lyrics-box textarea { font-family: inherit; font-size: 15px; line-height: 1.6; }
+
+/* Speed: one row of choices under the button, same panel as the settings menu */
+.speed-wrap { position: relative; display: flex; }
+.speed-menu { position: absolute; top: calc(100% + 8px); left: 50%; transform: translateX(-50%); z-index: 3; display: flex; gap: 2px; padding: 4px; border-radius: 14px; background: rgba(12,12,16,0.92); border: 1px solid rgba(255,255,255,0.1); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
+.speed-menu[hidden] { display: none; }
+.speed-menu button { min-width: 52px; height: 32px; padding: 0 10px; border: 0; border-radius: 10px; background: none; color: #a7a7b0; font: 500 13px Inter, system-ui, sans-serif; font-variant-numeric: tabular-nums; cursor: pointer; }
+.speed-menu button:hover { background: rgba(244,244,246,0.07); color: #f4f4f6; }
+.speed-menu button[aria-checked="true"] { background: rgba(244,244,246,0.12); color: #f4f4f6; }
+.speed-menu button:focus-visible { outline: 2px solid #4fd8c4; outline-offset: 1px; }
+.speed-menu { background: #101014; box-shadow: 0 12px 32px rgba(0,0,0,0.55); -webkit-backdrop-filter: none; backdrop-filter: none; }
+/* The words come later in the page at the same layer; lift the song bar while its menu is open */
+.song-status:has(.speed-menu:not([hidden])) { z-index: 3; }
