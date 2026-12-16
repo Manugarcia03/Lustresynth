@@ -248,6 +248,7 @@ const countIn = () => song.current.meter;
 // The song as timed lines: words when there are lyrics, chord names otherwise.
 function buildPlay() {
   const s = song.current;
+  song.base = songTimeline(s);
   const text = lyricsFor(s);
   if (text) {
     const a = alignLyrics(parseLyrics(text), s, s.key);
@@ -444,7 +445,7 @@ function renderPrompt() {
   else if (song.waiting) { const g = segs.find((x) => x.start >= t); if (g) hint = 'Play ' + chordName(state.keyIdx, g.deg) + ' to go on'; }
   $('prompt-hint').textContent = hint;
   // Section and progress
-  const base = songTimeline(song.current);
+  const base = song.base;
   const bt = ((Math.max(0, t) % base.length) + base.length) % base.length;
   const bs = base.segs.find((g) => bt >= g.start && bt < g.end) || base.segs[0];
   $('song-section').textContent = song.current.sections[bs.section].name;
@@ -463,7 +464,7 @@ function renderPrompt() {
     setChordText($('cue-name'), chordName(state.keyIdx, nextSeg.deg));
     $('cue-hint').textContent = DEGREES[nextSeg.deg].hint;
   }
-  if (song.chart) markChart(bs);
+  if (song.chart) markChart(base.segs.indexOf(bs));
   document.body.classList.toggle('song-running', song.status === 'running');
 }
 
@@ -472,7 +473,7 @@ function renderChart() {
   $('chart-meta').textContent = song.current.artist + ', ' + KEYS[state.keyIdx].name + ', ' + song.current.bpm + ' bpm';
   const body = $('chart-body');
   body.innerHTML = '';
-  const base = songTimeline(song.current);
+  const base = song.base;
   song.current.sections.forEach((sec, si) => {
     const wrap = document.createElement('div');
     wrap.className = 'chart-sec';
@@ -495,12 +496,11 @@ function renderChart() {
     body.appendChild(wrap);
   });
 }
-function markChart(bs) {
-  const base = songTimeline(song.current);
-  const cur = base.segs.indexOf(bs);
+function markChart(cur) {
+  const n = song.base.segs.length;
   document.querySelectorAll('#chart-body li').forEach((li) => {
     const i = Number(li.dataset.i);
-    li.className = i === cur ? 'now' : i === (cur + 1) % base.segs.length ? 'next' : i < cur ? 'past' : '';
+    li.className = i === cur ? 'now' : i === (cur + 1) % n ? 'next' : i < cur ? 'past' : '';
   });
 }
 
@@ -652,8 +652,12 @@ function placeCue(dt) {
     py = ids.reduce((a, i) => a + hands.left[i].y, 0) / 5 * H;
   }
   const maxX = W - (song.chart ? 440 : 0) - 240;
-  const top = song.current ? 380 : 150;
-  const tx = Math.max(24, Math.min(maxX, px + 190)), ty = Math.max(top, Math.min(H - 340, py - 120));
+  let top = 150, bottom = H - 340;
+  if (song.current) {
+    top = $('prompt').getBoundingClientRect().bottom + 16;
+    bottom = Math.min(bottom, $('chord-name').getBoundingClientRect().top - cue.offsetHeight - 16);
+  }
+  const tx = Math.max(24, Math.min(maxX, px + 190)), ty = Math.max(top, Math.min(bottom, py - 120));
   const k = cuePos.x === null ? 1 : 1 - Math.exp(-dt / 120);
   cuePos.x = (cuePos.x ?? tx) + (tx - (cuePos.x ?? tx)) * k;
   cuePos.y = (cuePos.y ?? ty) + (ty - (cuePos.y ?? ty)) * k;

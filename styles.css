@@ -352,3 +352,18 @@ body.song-running:not(.pointer-awake) .top, body.song-running:not(.pointer-awake
 .lyrics-save:active { transform: translateY(1px); }
 .lyrics-save:focus-visible { outline: 2px solid #4fd8c4; outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) { .tk-w, .pl-next .tk-ch, .cue, .top, .song-status { transition: none; } }
+/* Song mode on smaller screens: lighter words and cue; meters tuck away on
+   narrow windows, where they would sit on top of the words. */
+@media (max-height: 820px) {
+  .prompt { top: 124px; gap: 10px; }
+  .tk-w { font-size: 30px; }
+  .tk-ch { height: 26px; font-size: 22px; }
+  .tk-only .tk-w { font-size: 44px; }
+  .pl-next .tk-w { font-size: 19px; }
+  body.song-on .cue .glyph { width: 76px; height: 67px; }
+  body.song-on .cue-name { font-size: 42px; }
+}
+@media (max-width: 1180px) {
+  body.song-on .readout { display: none; }
+  body.song-on .status { top: auto; bottom: 40px; }
+}
