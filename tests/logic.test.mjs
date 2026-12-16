@@ -232,3 +232,16 @@ test('lovely: 28 pasted lines follow its song map after the intro', () => {
   assert.deepEqual(a.lines[4].tokens.filter((t) => t.chord !== null).map((t) => t.chord), [4, 0, 3]); // C Em Bm
 });
 console.log(passed + ' checks passed (with song maps)');
+
+test('in a song, the wanted chord switches at once and passing shapes are skipped', () => {
+  const s = new Stabilizer(100);
+  const opts = { fast: [3, 5], slowMs: 260, muteMs: 400 };
+  s.update(0, 0, opts); assert.equal(s.update(0, 300, opts), 0);
+  assert.equal(s.update(2, 310, opts), 0);   // passing through three fingers
+  assert.equal(s.update(1, 400, opts), 0);   // and two
+  assert.equal(s.update(5, 450, opts), 5);   // the wanted chord takes over at once
+  assert.equal(s.update('mute', 500, opts), 5);
+  assert.equal(s.update('mute', 700, opts), 5); // a quick fist doesn't cut the sound
+  assert.equal(s.update('mute', 950, opts), 'mute');
+});
+console.log(passed + ' checks passed (with smooth changes)');

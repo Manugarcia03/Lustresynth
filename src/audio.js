@@ -1,7 +1,7 @@
 // Sound engine on top of Tone.js (loaded as the global `Tone` in index.html).
 
 const PRESETS = {
-  pad: { label: 'Warm pad', options: { oscillator: { type: 'fatsawtooth', count: 3, spread: 24 }, envelope: { attack: 0.35, decay: 0.4, sustain: 0.75, release: 1.6 } }, gain: -16 },
+  pad: { label: 'Warm pad', options: { oscillator: { type: 'fatsawtooth', count: 3, spread: 24 }, envelope: { attack: 0.12, decay: 0.4, sustain: 0.75, release: 1.6 } }, gain: -16 },
   keys: { label: 'Soft keys', options: { oscillator: { type: 'triangle' }, envelope: { attack: 0.005, decay: 1.2, sustain: 0.3, release: 1.4 } }, gain: -8 },
   glass: { label: 'Glass', options: { oscillator: { type: 'fatsine', count: 2, spread: 12 }, envelope: { attack: 0.02, decay: 0.6, sustain: 0.55, release: 2.2 } }, gain: -10 }
 };

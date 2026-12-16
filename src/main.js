@@ -263,10 +263,10 @@ function buildPlay() {
   const text = lyricsFor(s);
   if (text && hasChords(text)) {
     const a = alignLyrics(parseLyrics(text), s, s.key);
-    if (a.markers > 0) { song.play = { segs: a.segs, length: a.length, lines: a.lines, words: true }; return; }
+    if (a.markers > 0) { song.play = { segs: a.segs, length: a.length, lines: a.lines, words: true }; addGapLines(song.play, s.meter); return; }
   } else if (text && text.trim()) {
     const a = alignPlain(text, s, song.syncDraft ? null : savedSync(s.id, text));
-    if (a.lines.length) { song.play = { segs: a.segs, length: a.length, lines: a.lines, words: true, plain: true }; return; }
+    if (a.lines.length) { song.play = { segs: a.segs, length: a.length, lines: a.lines, words: true, plain: true }; addGapLines(song.play, s.meter); return; }
   }
   const tl = songTimeline(s);
   const lines = [];
@@ -275,6 +275,25 @@ function buildPlay() {
     lines.push({ tokens, start: tokens[0].start, end: tokens[tokens.length - 1].end });
   }
   song.play = { segs: tl.segs, length: tl.length, lines, words: false };
+}
+
+// Bars with no words (the intro, instrumental breaks) get their own line of
+// chord names, labelled, so it's clear the words haven't started yet.
+function addGapLines(play, meter) {
+  const out = [];
+  let prevEnd = 0;
+  play.lines.forEach((l, i) => {
+    if (l.start - prevEnd >= meter - 1e-6) {
+      const gs = play.segs.filter((g) => g.start >= prevEnd - 1e-6 && g.start < l.start - 1e-6);
+      for (let k = 0; k < gs.length; k += 4) {
+        const tokens = gs.slice(k, k + 4).map((g) => ({ start: g.start, end: Math.min(g.end, l.start), chord: g.deg, chordOnly: true }));
+        out.push({ tokens, start: tokens[0].start, end: tokens[tokens.length - 1].end, label: i === 0 ? 'Intro' : 'Instrumental' });
+      }
+    }
+    out.push(l);
+    prevEnd = Math.max(prevEnd, l.end);
+  });
+  play.lines = out;
 }
 
 function selectSong(id, byKeyboard = false) {
@@ -348,6 +367,22 @@ $('key-reset').addEventListener('click', () => transpose(-keyShift()));
 
 const segIndexAt = (t) => song.play.segs.findIndex((g) => t >= g.start && t < g.end);
 const lineIndexAt = (t) => { let li = 0; song.play.lines.forEach((l, i) => { if (t >= l.start) li = i; }); return li; };
+
+// How quickly a new hand shape takes over. In a song, the chords it wants now
+// and next switch at once and other shapes must be held longer, so the shapes
+// your hand passes through on the way don't sound. A fist mutes after a beat.
+function stabOptions() {
+  const opts = { muteMs: 250 };
+  if (song.current && song.play && song.status !== 'idle') {
+    const t = song.t, segs = song.play.segs;
+    const i = t < 0 ? 0 : segIndexAt(t);
+    const now = segs[Math.max(0, i)], next = segs[i + 1] || segs[0];
+    opts.fast = [now.deg, next.deg];
+    opts.slowMs = 260;
+    opts.muteMs = 400;
+  }
+  return opts;
+}
 
 // Moves the song clock. Called every frame.
 function songTick(dt) {
@@ -488,6 +523,11 @@ function renderPrompt() {
   $('prompt').classList.remove('syncing');
   if (song.status === 'ready') hint = song.note || (state.degree === segs[0].deg ? 'Press Space to start' : 'Play ' + firstName + ' to start, or press Space');
   else if (song.status === 'paused') hint = 'Paused. Press Space to go on';
+  else if (line.label) {
+    const words = lines.slice(li + 1).find((x) => !x.label && x.start > t);
+    const bars = words ? Math.max(1, Math.ceil((words.start - Math.max(t, 0)) / song.current.meter)) : 0;
+    hint = line.label + (words ? ': the words start in ' + bars + (bars === 1 ? ' bar' : ' bars') : '');
+  }
   if (song.status !== 'ready') song.note = '';
   $('prompt-hint').textContent = hint;
   // Section and progress
@@ -876,7 +916,7 @@ function loop(now) {
       hands.leftUp = fingersUp(raw.left);
       const shape = classifyChord(hands.leftUp);
       renderLive(hands.leftUp, shape);
-      const chosen = stab.update(shape, now);
+      const chosen = stab.update(shape, now, stabOptions());
       if (chosen === 'mute') setChord(null);
       else if (chosen !== null) setChord(chosen);
     } else {

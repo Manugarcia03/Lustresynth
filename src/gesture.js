@@ -46,10 +46,17 @@ export class Stabilizer {
     this.pending = null;
     this.since = 0;
   }
-  update(candidate, now) {
+  // opts.fast: shapes that take over at once (the chords a song wants now);
+  // opts.slowMs: hold for any other shape (so shapes passed through on the way
+  // are skipped); opts.muteMs: hold before a fist mutes.
+  update(candidate, now, opts = {}) {
     if (candidate === null) { this.pending = null; return this.current; }
     if (candidate !== this.pending) { this.pending = candidate; this.since = now; }
-    if (this.pending !== this.current && now - this.since >= this.holdMs) this.current = this.pending;
+    let hold = this.holdMs;
+    if (opts.fast && opts.fast.includes(candidate)) hold = 0;
+    else if (candidate === 'mute' && opts.muteMs != null) hold = opts.muteMs;
+    else if (opts.slowMs != null) hold = opts.slowMs;
+    if (this.pending !== this.current && now - this.since >= hold) this.current = this.pending;
     return this.current;
   }
   reset() { this.current = null; this.pending = null; }
