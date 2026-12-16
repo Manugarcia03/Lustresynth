@@ -24,8 +24,8 @@ export const SONGS = [
     sections: [{ name: 'Verse', chords: [0, 2, 3, 0, 2, 3, 0, 2, 3] }, { name: 'Verse ending', chords: [5, 2, 3, 2, 1, 4] }] },
   { id: 'ocean-eyes', title: 'ocean eyes', artist: 'Billie Eilish', key: 7, bpm: 145, meter: 4, beat: 4, phrases: [16], // G major; chord lengths: check by ear
     sections: [{ name: 'Verse', chords: [3, 4, 5, 3, 4, 5, 3, 4, 5, 0, 3] }, { name: 'Chorus', chords: [3, 4, 5, 3, 4, 5, 3, 4, 5, 0, 3] }] },
-  { id: 'lovely', title: 'lovely', artist: 'Billie Eilish & Khalid', key: 16, bpm: 115, meter: 4, beat: 4, phrases: [8], // E minor: C Em Bm; chord lengths: check by ear
-    sections: [{ name: 'Verse', chords: [4, 0, 3, 4, 0, 3] }, { name: 'Chorus', chords: [4, 0, 3, 4, 0, 3] }] },
+  { id: 'lovely', title: 'lovely', artist: 'Billie Eilish & Khalid', key: 16, bpm: 115, meter: 4, beat: 4, phrases: [8], // E minor: C for a bar, then Em and Bm share a bar (checked against a published chord sheet)
+    sections: [{ name: 'Verse', chords: [4, 0, 3, 4, 0, 3], durs: [4, 2, 2, 4, 2, 2] }, { name: 'Chorus', chords: [4, 0, 3, 4, 0, 3], durs: [4, 2, 2, 4, 2, 2] }] },
   { id: 'let-it-be', title: 'Let It Be', artist: 'The Beatles', key: 0, bpm: 72, meter: 4, beat: 2, phrases: [8], // C major, two chords a bar
     sections: [{ name: 'Verse', chords: [0, 4, 5, 3, 0, 4, 3, 0] }, { name: 'Chorus', chords: [5, 4, 3, 0, 0, 4, 3, 0] }] },
   { id: 'someone-like-you', title: 'Someone Like You', artist: 'Adele', key: 9, bpm: 67, meter: 4, beat: 4, phrases: [8], // A major: A E F#m D, a bar each
