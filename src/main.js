@@ -490,7 +490,7 @@ function renderPrompt() {
   cue.classList.toggle('show', song.cheat && mode !== null);
   cue.classList.toggle('urgent', mode === 'now');
   const key = mode + ':' + target.deg + ':' + state.keyIdx;
-  if (cue.dataset.key !== key) {
+  if (mode !== null && cue.dataset.key !== key) { // keep the last words while it fades out
     cue.dataset.key = key;
     $('cue-label').textContent = mode === 'next' ? (counting ? 'Get ready' : 'Next') : mode === 'start' ? 'Start with' : 'Play';
     cue.style.setProperty('--next', CHORD_LIGHTS[target.deg]);
