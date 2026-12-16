@@ -93,8 +93,10 @@ function renderChord() {
   const nameEl = $('chord-name');
   if (state.degree === null) {
     nameEl.innerHTML = '&nbsp;';
-    $('chord-meta').textContent = state.leftInView ? 'Muted' : 'Show your left hand to play';
-    $('chord-meta').hidden = false;
+    // With the hand in view, the finger readout below says why there is no chord (fist or unknown shape),
+    // so this line only speaks when the hand is missing.
+    $('chord-meta').textContent = 'Show your left hand to play';
+    $('chord-meta').hidden = state.leftInView;
   } else {
     setChordText(nameEl, chordName(state.keyIdx, state.degree));
     $('chord-meta').hidden = true;
@@ -211,7 +213,7 @@ function cycleWordmark() {
 function renderLive(up, chosen) {
   setGlyph($('live-glyph'), up);
   $('live').hidden = !up; // no hand: the line above already says so
-  $('live-text').textContent = !up ? 'Left hand not in view' : chosen === null ? 'Shape not recognised' : chosen === 'mute' ? 'Fist: muted' : DEGREES[chosen].hint;
+  $('live-text').textContent = !up ? 'Left hand not in view' : chosen === null ? 'Shape not recognised' : chosen === 'mute' ? 'Muted' : DEGREES[chosen].hint;
 }
 
 function renderMeters() {
