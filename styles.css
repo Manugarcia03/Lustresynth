@@ -267,9 +267,9 @@ body.chart-open .song-status { left: calc(50% - 220px); }
 .step-btn:focus-visible { outline: 2px solid #4fd8c4; outline-offset: 1px; }
 .chart-btn[hidden] { display: none; }
 
-/* Song bar: one quiet line, section name in the music face */
+/* Song bar: one quiet line. The serif face is for chords only, so the section name is plain text */
 .song-status { flex-direction: row; gap: 16px; }
-#song-section { font-family: 'Instrument Serif', Georgia, serif; font-style: italic; font-size: 22px; line-height: 1; color: #f4f4f6; min-width: 84px; text-align: right; }
+#song-section { font-family: inherit; font-style: normal; font-weight: 500; font-size: 15px; line-height: 1; color: #f4f4f6; white-space: nowrap; min-width: 92px; text-align: right; }
 .song-progress { width: 200px; }
 .cue .glyph { animation-name: cue-breathe-soft; }
 @keyframes cue-breathe-soft { 0%, 100% { opacity: 1; } 50% { opacity: 0.6; } }
