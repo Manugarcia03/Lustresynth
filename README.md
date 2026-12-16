@@ -26,7 +26,7 @@ Hold both hands up in front of your camera.
 
 - **Play along** moves at the song's tempo. **Practice** waits for you at every change.
 - **Speed** slows a song down to learn it. Transpose with the − and + in the Key control.
-- **Lyrics:** Amazing Grace comes with its words. For any other song, choose Add lyrics and paste a chord sheet, with chords in brackets (`[G]Amazing grace, how [C]sweet`) or on the line above the words. Lustre lines the words up with the song's timing and keeps them in your browser only.
+- **Lyrics:** Amazing Grace, Silent Night and Jingle Bells come with their words. For any other song, choose Add lyrics and paste just the words from any lyrics site: Lustre already knows the chords and timing, so it lines the words up and puts the chord letters above them. If a line comes in early or late, Sync words lets you play the song once and tap Space as you start each line. A chord sheet works too. Lyrics stay in your browser only.
 
 **Keyboard:** 1 to 6 play chords, 0 mutes, Space plays or pauses a song, C cycles the camera (off, dim, full), V switches the visuals, [ and ] transpose in song mode.
 
