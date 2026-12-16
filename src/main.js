@@ -152,7 +152,10 @@ function setChord(deg, force = false) {
   state.voicing = voiceLead(pcs, state.voicing);
   engine.playChord([bassNote(pcs), ...state.voicing]);
   renderer.setNotes([bassNote(pcs), ...state.voicing]);
+  const changed = deg !== state.degree;
   state.degree = deg;
+  // Moving to a song's first chord starts it (holding it from before doesn't).
+  if (changed && song.current && song.status === 'ready' && deg === song.play.segs[0].deg) { song.status = 'running'; renderSong(); }
   renderChord();
 }
 
@@ -331,8 +334,6 @@ const lineIndexAt = (t) => { let li = 0; song.play.lines.forEach((l, i) => { if 
 // Moves the song clock. Called every frame.
 function songTick(dt) {
   if (!song.current || !song.play) return;
-  const first = song.play.segs[0];
-  if (song.status === 'ready' && state.degree === first.deg) song.status = 'running'; // play the first chord to start
   if (song.status !== 'running') return;
   if (song.waiting) {
     const i = song.play.segs.findIndex((g) => g.start >= song.t);
@@ -438,7 +439,7 @@ function renderPrompt() {
   // One quiet hint under the words, only when there's something to do.
   const firstName = chordName(state.keyIdx, segs[0].deg);
   let hint = '';
-  if (song.status === 'ready') hint = 'Play ' + firstName + ' to start, or press Space';
+  if (song.status === 'ready') hint = state.degree === segs[0].deg ? 'Press Space to start' : 'Play ' + firstName + ' to start, or press Space';
   else if (song.status === 'paused') hint = 'Paused. Press Space to go on';
   else if (song.waiting) { const g = segs.find((x) => x.start >= t); if (g) hint = 'Play ' + chordName(state.keyIdx, g.deg) + ' to go on'; }
   $('prompt-hint').textContent = hint;
@@ -651,7 +652,7 @@ function placeCue(dt) {
     py = ids.reduce((a, i) => a + hands.left[i].y, 0) / 5 * H;
   }
   const maxX = W - (song.chart ? 440 : 0) - 240;
-  const top = song.current ? 340 : 150;
+  const top = song.current ? 380 : 150;
   const tx = Math.max(24, Math.min(maxX, px + 190)), ty = Math.max(top, Math.min(H - 340, py - 120));
   const k = cuePos.x === null ? 1 : 1 - Math.exp(-dt / 120);
   cuePos.x = (cuePos.x ?? tx) + (tx - (cuePos.x ?? tx)) * k;
