@@ -222,3 +222,13 @@ test('Silent Night and Jingle Bells words match every chord change', () => {
   }
 });
 console.log(passed + ' checks passed (with words only)');
+
+test('lovely: 28 pasted lines follow its song map after the intro', () => {
+  const s = SONGS.find((x) => x.id === 'lovely');
+  const a = alignPlain(Array.from({ length: 28 }, (_, i) => 'line ' + (i + 1) + ' has some words').join('\n'), s);
+  assert.equal(a.mapped, true);
+  assert.deepEqual(a.lines.slice(0, 6).map((l) => l.start), [24, 28, 32, 36, 40, 48]); // verse a bar a line, pre-chorus two
+  assert.deepEqual(a.lines[1].tokens.filter((t) => t.chord !== null).map((t) => t.chord), [0, 3]); // Em then Bm
+  assert.deepEqual(a.lines[4].tokens.filter((t) => t.chord !== null).map((t) => t.chord), [4, 0, 3]); // C Em Bm
+});
+console.log(passed + ' checks passed (with song maps)');

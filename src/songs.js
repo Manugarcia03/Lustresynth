@@ -24,7 +24,17 @@ export const SONGS = [
     sections: [{ name: 'Verse', chords: [0, 2, 3, 0, 2, 3, 0, 2, 3] }, { name: 'Verse ending', chords: [5, 2, 3, 2, 1, 4] }] },
   { id: 'ocean-eyes', title: 'ocean eyes', artist: 'Billie Eilish', key: 7, bpm: 145, meter: 4, beat: 4, phrases: [16], // G major; chord lengths: check by ear
     sections: [{ name: 'Verse', chords: [3, 4, 5, 3, 4, 5, 3, 4, 5, 0, 3] }, { name: 'Chorus', chords: [3, 4, 5, 3, 4, 5, 3, 4, 5, 0, 3] }] },
-  { id: 'lovely', title: 'lovely', artist: 'Billie Eilish & Khalid', key: 16, bpm: 115, meter: 4, beat: 4, phrases: [8], // E minor: C for a bar, then Em and Bm share a bar (checked against a published chord sheet)
+  { id: 'lovely', title: 'lovely', artist: 'Billie Eilish & Khalid', key: 16, bpm: 115, meter: 4, beat: 4, phrases: [4], // E minor: C for a bar, then Em and Bm share a bar (checked against published chord sheets)
+    // Song map for pasted words: intro, then each part's lines and beats per line.
+    form: {
+      intro: { chords: [0, 4, 0, 3, 4, 0, 3], durs: [8, 4, 2, 2, 4, 2, 2] },
+      loop: { chords: [4, 0, 3], durs: [4, 2, 2] },
+      parts: [
+        { name: 'Verse 1', lines: 4, phrase: 4 }, { name: 'Pre-chorus', lines: 4, phrase: 8 }, { name: 'Chorus', lines: 4, phrase: 4 },
+        { name: 'Verse 2', lines: 4, phrase: 4 }, { name: 'Pre-chorus', lines: 4, phrase: 8 }, { name: 'Chorus', lines: 4, phrase: 4 },
+        { name: 'Outro', lines: 4, phrase: 8 }
+      ]
+    },
     sections: [{ name: 'Verse', chords: [4, 0, 3, 4, 0, 3], durs: [4, 2, 2, 4, 2, 2] }, { name: 'Chorus', chords: [4, 0, 3, 4, 0, 3], durs: [4, 2, 2, 4, 2, 2] }] },
   { id: 'let-it-be', title: 'Let It Be', artist: 'The Beatles', key: 0, bpm: 72, meter: 4, beat: 2, phrases: [8], // C major, two chords a bar
     sections: [{ name: 'Verse', chords: [0, 4, 5, 3, 0, 4, 3, 0] }, { name: 'Chorus', chords: [5, 4, 3, 0, 0, 4, 3, 0] }] },
@@ -286,27 +296,46 @@ export function plainStanzas(text) {
 const sectionFor = (song, type) => (type === 'chorus' && song.sections.find((x) => /chorus/i.test(x.name))) || song.sections[0];
 
 // sync: optional array of line start times (beats) tapped by the player.
+// With a song map (form) whose line count matches the paste, each line takes
+// its part's length; otherwise lines follow the stanzas and the phrase map.
+function pushChords(segs, pattern, from, to, sectionIdx, name) {
+  let c = from, i = 0;
+  while (c < to - 1e-9) {
+    const deg = pattern.chords[i % pattern.chords.length];
+    const len = Math.min(pattern.durs ? pattern.durs[i % pattern.chords.length] : pattern.beat, to - c);
+    const last = segs[segs.length - 1];
+    if (last && last.deg === deg && Math.abs(last.end - c) < 1e-9 && last.name === name) last.end += len;
+    else segs.push({ deg, start: c, end: c + len, section: sectionIdx, name });
+    c += len; i++;
+  }
+}
 export function alignPlain(text, song, sync = null) {
   const stanzas = plainStanzas(text);
   const phrases = song.phrases || [song.meter * 2];
   const segs = [], lineSpans = [];
+  const allLines = stanzas.flatMap((st) => st.lines);
+  const form = song.form;
+  const sum = (arr) => arr.reduce((x, y) => x + y, 0);
   let t = 0;
-  stanzas.forEach((st) => {
-    const sec = sectionFor(song, st.type);
-    const start = t;
-    let pi = 0; // each section starts its phrasing again
-    st.lines.forEach((text) => { const len = phrases[pi++ % phrases.length]; lineSpans.push({ text, start: t, end: t + len }); t += len; });
-    // the section's chords, looped to fill the stanza
-    let c = start, i = 0;
-    while (c < t) {
-      const deg = sec.chords[i % sec.chords.length];
-      const len = Math.min(sec.durs ? sec.durs[i % sec.chords.length] : song.beat, t - c);
-      const last = segs[segs.length - 1];
-      if (last && last.deg === deg && last.end === c) last.end += len;
-      else segs.push({ deg, start: c, end: c + len, section: song.sections.indexOf(sec) });
-      c += len; i++;
-    }
-  });
+  if (form && form.intro) { const len = sum(form.intro.durs); pushChords(segs, form.intro, 0, len, 0, 'Intro'); t = len; }
+  const useForm = form && sum(form.parts.map((p) => p.lines)) === allLines.length;
+  if (useForm) {
+    let k = 0;
+    form.parts.forEach((part) => {
+      const start = t;
+      for (let j = 0; j < part.lines; j++) { lineSpans.push({ text: allLines[k++], start: t, end: t + part.phrase }); t += part.phrase; }
+      pushChords(segs, part.loop || form.loop, start, t, 0, part.name);
+    });
+  } else {
+    stanzas.forEach((st) => {
+      const sec = sectionFor(song, st.type);
+      const start = t;
+      let pi = 0; // each section starts its phrasing again
+      st.lines.forEach((text) => { const len = phrases[pi++ % phrases.length]; lineSpans.push({ text, start: t, end: t + len }); t += len; });
+      const pattern = form ? form.loop : { chords: sec.chords, durs: sec.durs, beat: song.beat };
+      pushChords(segs, pattern, start, t, song.sections.indexOf(sec), sec.name);
+    });
+  }
   let length = t;
   if (sync && sync.length === lineSpans.length) {
     lineSpans.forEach((l, i) => { l.start = sync[i]; l.end = i + 1 < sync.length ? sync[i + 1] : sync[i] + phrases[0]; });
@@ -327,11 +356,15 @@ export function alignPlain(text, song, sync = null) {
     if (tokens.length) tokens[tokens.length - 1].end = l.end;
     return { tokens, start: l.start, end: l.end };
   }).filter((l) => l.tokens.length);
-  // Chord letters on the first word sung in each chord.
-  const labelled = new Set();
-  lines.forEach((l) => l.tokens.forEach((tk) => {
-    const g = segAt(tk.start);
-    if (g && !labelled.has(g)) { labelled.add(g); tk.chord = g.deg; }
-  }));
-  return { lines, segs, length, sections: stanzas.length, lineCount: lineSpans.length };
+  // Chord letters: each chord change goes on the word being sung when it
+  // starts (or the next free word), in the line where it happens.
+  segs.forEach((g) => {
+    const l = lines.find((x) => g.start >= x.start - 0.01 && g.start < x.end);
+    if (!l) return;
+    let i = l.tokens.findIndex((tk) => g.start >= tk.start - 0.01 && g.start < tk.end);
+    if (i < 0) i = l.tokens.findIndex((tk) => tk.start >= g.start);
+    while (i >= 0 && i < l.tokens.length && l.tokens[i].chord !== null) i++;
+    if (i >= 0 && i < l.tokens.length && l.tokens[i].start < g.end) l.tokens[i].chord = g.deg;
+  });
+  return { lines, segs, length, sections: stanzas.length, lineCount: lineSpans.length, mapped: !!useForm, mapLines: form ? sum(form.parts.map((p) => p.lines)) : 0 };
 }

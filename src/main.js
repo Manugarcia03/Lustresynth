@@ -494,7 +494,7 @@ function renderPrompt() {
   const base = song.base;
   const bt = ((Math.max(0, t) % base.length) + base.length) % base.length;
   const bs = base.segs.find((g) => bt >= g.start && bt < g.end) || base.segs[0];
-  $('song-section').textContent = song.current.sections[bs.section].name;
+  $('song-section').textContent = seg.name || song.current.sections[bs.section].name;
   $('song-bar').style.width = Math.round(((t + countIn()) / (song.play.length + countIn())) * 100) + '%';
   // Beside your hand, one instruction at a time:
   //   Next + 3-2-1 dots in the last beats before a change (and the count-in),
@@ -651,12 +651,17 @@ function checkLyrics() {
     const a = alignPlain(text, song.current);
     if (!a.lineCount) { out.textContent = ''; return; }
     const synced = savedSync(song.current.id, text);
-    let msg = a.lineCount + (a.lineCount === 1 ? ' line' : ' lines') + ', ' + a.sections + (a.sections === 1 ? ' section.' : ' sections.');
-    if (a.sections === 1 && a.lineCount > 8) msg += ' Leave a blank line between verses and choruses so Lustre can tell them apart.';
-    else if (synced) msg += ' Synced to your timing.';
-    else msg += ' If a line lands early or late, Sync words lets you tap in the timing.';
+    let msg;
+    if (a.mapped) msg = a.lineCount + ' lines, matched line by line to Lustre’s map of the song.' + (synced ? ' Synced to your timing.' : '');
+    else {
+      msg = a.lineCount + (a.lineCount === 1 ? ' line' : ' lines') + ', ' + a.sections + (a.sections === 1 ? ' section.' : ' sections.');
+      if (a.mapLines) msg += ' Lustre’s map of this song has ' + a.mapLines + ' lines: paste every line, choruses included, and the words follow it exactly.';
+      else if (a.sections === 1 && a.lineCount > 8) msg += ' Leave a blank line between verses and choruses so Lustre can tell them apart.';
+      else if (synced) msg += ' Synced to your timing.';
+      else msg += ' If a line lands early or late, Sync words lets you tap in the timing.';
+    }
     out.textContent = msg;
-    out.classList.add(a.sections === 1 && a.lineCount > 8 ? 'warn' : 'ok');
+    out.classList.add(a.mapped || (a.sections > 1 && !a.mapLines) ? 'ok' : 'warn');
     $('lyrics-sync').hidden = false;
     return;
   }
