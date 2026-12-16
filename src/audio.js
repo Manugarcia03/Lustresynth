@@ -62,6 +62,17 @@ export class Engine {
     this.held = next;
   }
 
+  // A soft click to count in, and to count down the last beats before a chord change.
+  click(accent = false) {
+    const T = window.Tone;
+    if (!T || !this.filter) return;
+    if (!this.clicker) {
+      this.clicker = new T.Synth({ oscillator: { type: 'sine' }, envelope: { attack: 0.001, decay: 0.05, sustain: 0, release: 0.02 } }).toDestination();
+      this.clicker.volume.value = -20;
+    }
+    this.clicker.triggerAttackRelease(accent ? 1568 : 1175, 0.03);
+  }
+
   stop() {
     if (this.synth) this.synth.releaseAll();
     this.held = [];

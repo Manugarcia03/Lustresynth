@@ -367,3 +367,12 @@ body.song-running:not(.pointer-awake) .top, body.song-running:not(.pointer-awake
   body.song-on .readout { display: none; }
   body.song-on .status { top: auto; bottom: 40px; }
 }
+/* Song mode feedback: a tick when you're on the right chord, a countdown to
+   the next change, and a firmer cue when your hand needs to move. */
+.tk.ok .tk-ch::after { content: '✓'; margin-left: 6px; font: 600 15px/1 Inter, system-ui, sans-serif; color: var(--c); vertical-align: 0.35em; }
+.cue-beats { display: flex; gap: 8px; height: 12px; align-items: center; margin-top: 4px; }
+.cue-beats i { width: 10px; height: 10px; border-radius: 50%; box-sizing: border-box; border: 1.5px solid rgba(244,244,246,0.3); transition: background-color 0.1s, border-color 0.1s; }
+.cue-beats i.on { background: var(--next); border-color: var(--next); }
+.cue-beats i[hidden] { display: none; }
+.cue.urgent .cue-label { color: #f4f4f6; font-weight: 600; }
+.cue.urgent .glyph { animation-duration: 0.9s; }

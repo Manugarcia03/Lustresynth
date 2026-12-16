@@ -237,7 +237,7 @@ document.addEventListener('click', (e) => {
 // Play along moves at the song's tempo; Practice waits at every change.
 const SPEEDS = [1, 0.9, 0.8, 0.7, 0.6, 0.5];
 const song = {
-  current: null, play: null, t: 0, status: 'idle', mode: 'play', speed: 1,
+  current: null, play: null, t: 0, status: 'idle', mode: 'practice', speed: 0.7,
   cheat: true, chart: false, waiting: false, built: { now: -1, next: -1 }
 };
 const LYRICS_KEY = (id) => 'lustre.lyrics.' + id;
@@ -287,6 +287,7 @@ function resetSong(status = 'ready') {
   song.t = -countIn();
   song.status = status;
   song.waiting = false;
+  song.lastBeat = null;
   song.built = { now: -1, next: -1 };
 }
 function playPause() {
@@ -348,8 +349,23 @@ function songTick(dt) {
     }
   }
   if (t >= song.play.length) { t = -countIn(); song.built = { now: -1, next: -1 }; }
+  clickBeats(song.t, t);
   song.t = t;
 }
+
+// Clicks: every beat of the count-in, then the last beats before each chord
+// change (3, 2, 1) and a brighter click on the change itself.
+function clickBeats(from, to) {
+  const beat = Math.floor(to + 1e-6);
+  if (beat === song.lastBeat) return;
+  song.lastBeat = beat;
+  if (beat < 0) { engine.click(beat === -countIn()); return; }
+  const segs = song.play.segs;
+  if (beat > 0 && segs.some((x) => x.start === beat)) { engine.click(true); return; }
+  const cur = segs.find((x) => beat >= x.start && beat < x.end);
+  if (cur && cur.end - beat <= countdownLen(cur)) engine.click(false);
+}
+const countdownLen = (g) => Math.min(3, g.end - g.start - 1, song.current.meter);
 
 function renderSong() {
   const on = !!song.current;
@@ -410,10 +426,19 @@ function renderPrompt() {
   const seg = segs[Math.max(0, si)];
   const col = counting ? '#f4f4f6' : CHORD_LIGHTS[seg.deg];
   const inSeg = line.tokens.map((tk) => tk.start >= seg.start && tk.start < seg.end);
-  const weights = line.tokens.map((tk) => (tk.chordOnly ? 4 : Math.max(1, (tk.text || '').trim().length)));
-  const total = weights.reduce((a, w, i) => a + (inSeg[i] ? w : 0), 0) || 1;
-  let before = 0;
   const els = $('pl-now').children;
+  // Is the hand on the chord the song needs? (A short grace after each change.)
+  const running = song.status === 'running';
+  const correct = state.degree === seg.deg;
+  const graceOver = !counting && t - seg.start > 0.6;
+  const holdCol = counting ? '#f4f4f6' : (correct || !graceOver || !running) ? col : 'rgba(244,244,246,0.3)';
+  // The line drains evenly over the part of the chord that falls on this line.
+  const nextStart = li + 1 < lines.length ? lines[li + 1].start : song.play.length;
+  const winA = counting ? -countIn() : Math.max(seg.start, line.start);
+  const winB = counting ? 0 : Math.min(seg.end, nextStart);
+  const fLine = Math.max(0, Math.min(1, (t - winA) / Math.max(0.001, winB - winA)));
+  const widths = line.tokens.map((tk, i) => (inSeg[i] && els[i] ? els[i].offsetWidth : 0));
+  let fillPx = fLine * widths.reduce((a, w) => a + w, 0);
   line.tokens.forEach((tk, i) => {
     const el = els[i];
     if (!el) return;
@@ -426,13 +451,13 @@ function renderPrompt() {
       const firstIn = i === 0 || !inSeg[i - 1];
       el.classList.toggle('held-first', firstIn);
       el.classList.toggle('held-last', last);
-      el.style.setProperty('--hold', col);
-      let f;
-      if (counting) { const p = (t + countIn()) / countIn() * total; f = (p - before) / weights[i]; }
-      else { const a = Math.max(tk.start, seg.start), b = Math.min(tk.end, seg.end); f = b > a ? (t - a) / (b - a) : (t >= b ? 1 : 0); }
-      before += weights[i];
-      el.lastChild.firstChild.style.width = Math.round(Math.max(0, Math.min(1, f)) * 100) + '%';
+      el.style.setProperty('--hold', holdCol);
+      const f = widths[i] ? fillPx / widths[i] : 0;
+      fillPx -= widths[i];
+      el.lastChild.firstChild.style.width = (Math.max(0, Math.min(1, f)) * 100).toFixed(1) + '%';
     }
+    // A tick beside the chord letter when your hand is on it.
+    el.classList.toggle('ok', running && !counting && correct && tk.chord === seg.deg && tk.start === seg.start);
   });
   // Chord letters on the next line fade in during its last bar.
   const next = lines[ni];
@@ -442,7 +467,6 @@ function renderPrompt() {
   let hint = '';
   if (song.status === 'ready') hint = state.degree === segs[0].deg ? 'Press Space to start' : 'Play ' + firstName + ' to start, or press Space';
   else if (song.status === 'paused') hint = 'Paused. Press Space to go on';
-  else if (song.waiting) { const g = segs.find((x) => x.start >= t); if (g) hint = 'Play ' + chordName(state.keyIdx, g.deg) + ' to go on'; }
   $('prompt-hint').textContent = hint;
   // Section and progress
   const base = song.base;
@@ -450,20 +474,33 @@ function renderPrompt() {
   const bs = base.segs.find((g) => bt >= g.start && bt < g.end) || base.segs[0];
   $('song-section').textContent = song.current.sections[bs.section].name;
   $('song-bar').style.width = Math.round(((t + countIn()) / (song.play.length + countIn())) * 100) + '%';
-  // The next shape, beside your hand: always when starting, practising or
-  // waiting; otherwise in the last beat before a change.
-  const nextSeg = counting || song.status === 'ready' ? segs[0] : segs[si + 1] || segs[0];
-  const showCue = song.cheat && (song.status !== 'running' || counting || song.mode === 'practice' || song.waiting || t >= seg.end - 1);
+  // Beside your hand, one instruction at a time:
+  //   Next + 3-2-1 dots in the last beats before a change (and the count-in),
+  //   Play <chord> when your hand isn't on the chord the song needs,
+  //   nothing while you're on the right chord.
+  let mode = null, target = seg, left = 0;
+  const nextSeg = segs[si + 1] || segs[0];
+  if (song.status === 'ready') { mode = 'start'; target = segs[0]; }
+  else if (counting) { mode = 'next'; target = segs[0]; left = Math.ceil(-t - 1e-6); }
+  else if (song.waiting) { mode = 'now'; target = segs.find((x) => x.start >= t) || nextSeg; }
+  else if (seg.end - t <= countdownLen(seg)) { mode = 'next'; target = nextSeg; left = Math.ceil(seg.end - t - 1e-6); }
+  else if (!correct && (graceOver || song.status === 'paused')) { mode = 'now'; target = seg; }
   const cue = $('cue');
   cue.hidden = false;
-  cue.classList.toggle('show', showCue);
-  if (cue.dataset.deg !== String(nextSeg.deg) + ':' + state.keyIdx) {
-    cue.dataset.deg = String(nextSeg.deg) + ':' + state.keyIdx;
-    cue.style.setProperty('--next', CHORD_LIGHTS[nextSeg.deg]);
-    setGlyph($('cue-glyph'), DEGREES[nextSeg.deg].fingers);
-    setChordText($('cue-name'), chordName(state.keyIdx, nextSeg.deg));
-    $('cue-hint').textContent = DEGREES[nextSeg.deg].hint;
+  cue.classList.toggle('show', song.cheat && mode !== null);
+  cue.classList.toggle('urgent', mode === 'now');
+  const key = mode + ':' + target.deg + ':' + state.keyIdx;
+  if (cue.dataset.key !== key) {
+    cue.dataset.key = key;
+    $('cue-label').textContent = mode === 'next' ? (counting ? 'Get ready' : 'Next') : mode === 'start' ? 'Start with' : 'Play';
+    cue.style.setProperty('--next', CHORD_LIGHTS[target.deg]);
+    setGlyph($('cue-glyph'), DEGREES[target.deg].fingers);
+    setChordText($('cue-name'), chordName(state.keyIdx, target.deg));
+    $('cue-hint').textContent = DEGREES[target.deg].hint;
   }
+  const dots = $('cue-beats').children;
+  const total = mode === 'next' ? (counting ? countIn() : countdownLen(seg)) : 0;
+  [...dots].forEach((d, i) => { d.hidden = i >= total; d.classList.toggle('on', i < left); });
   if (song.chart) markChart(base.segs.indexOf(bs));
   document.body.classList.toggle('song-running', song.status === 'running');
 }
@@ -812,7 +849,7 @@ function loop(now) {
 
 renderRail();
 renderChord();
-setMode('play');
+setMode('practice');
 renderSong();
 // On Macs, camera Reactions can turn chord shapes into balloons. The tip
 // shows for a few seconds once the camera is on, when it matters.
