@@ -2,7 +2,7 @@ import { KEYS, DEGREES, CHORD_LIGHTS, chordPcs, chordName, numeral, voiceLead, b
 import { fingersUp, classifyChord, Stabilizer, assignHands, rightControls, HandSmoother } from './gesture.js';
 import { Engine, SOUND_PRESETS } from './audio.js';
 import { Renderer, hexToRgb } from './visuals.js';
-import { SONGS, songTimeline, parseLyrics, alignLyrics } from './songs.js';
+import { SONGS, songTimeline, parseLyrics, alignLyrics, alignPlain, hasChords } from './songs.js';
 
 const $ = (id) => document.getElementById(id);
 const video = $('cam');
@@ -161,13 +161,15 @@ function setChord(deg, force = false) {
 
 window.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
-    if (!$('lyrics').hidden) closeLyrics();
+    if (song.sync) stopSync('');
+    else if (!$('lyrics').hidden) closeLyrics();
     else if (!$('songs').hidden) closeSongs();
     else if (song.chart) toggleChart(false);
     return;
   }
   const typing = ['SELECT', 'INPUT', 'TEXTAREA'].includes(e.target.tagName);
   if (typing || !$('songs').hidden || !$('lyrics').hidden) return;
+  if (e.code === 'Space' && song.sync) { e.preventDefault(); tapLine(); return; }
   if (e.code === 'Space' && song.current) { e.preventDefault(); playPause(); return; }
   if (e.key >= '1' && e.key <= '6') { state.keyboardChord = Number(e.key) - 1; setChord(state.keyboardChord); }
   else if (e.key === '0') { state.keyboardChord = null; setChord(null); }
@@ -243,6 +245,15 @@ const song = {
 const LYRICS_KEY = (id) => 'lustre.lyrics.' + id;
 function savedLyrics(id) { try { return localStorage.getItem(LYRICS_KEY(id)); } catch (e) { return null; } }
 function lyricsFor(s) { return (s && (savedLyrics(s.id) ?? s.lyrics)) || null; }
+// Tapped line times for pasted words, kept with a fingerprint of the words.
+const SYNC_KEY = (id) => 'lustre.sync.' + id;
+function fingerprint(text) { let h = 5381; for (let i = 0; i < text.length; i++) h = (h * 33 + text.charCodeAt(i)) | 0; return String(h); }
+function savedSync(id, text) {
+  try { const v = JSON.parse(localStorage.getItem(SYNC_KEY(id)) || 'null'); return v && v.h === fingerprint(text) ? v.starts : null; } catch (e) { return null; }
+}
+function storeSync(id, text, starts) {
+  try { if (starts) localStorage.setItem(SYNC_KEY(id), JSON.stringify({ h: fingerprint(text), starts })); else localStorage.removeItem(SYNC_KEY(id)); } catch (e) { /* keep for this visit */ }
+}
 const countIn = () => song.current.meter;
 
 // The song as timed lines: words when there are lyrics, chord names otherwise.
@@ -250,9 +261,12 @@ function buildPlay() {
   const s = song.current;
   song.base = songTimeline(s);
   const text = lyricsFor(s);
-  if (text) {
+  if (text && hasChords(text)) {
     const a = alignLyrics(parseLyrics(text), s, s.key);
     if (a.markers > 0) { song.play = { segs: a.segs, length: a.length, lines: a.lines, words: true }; return; }
+  } else if (text && text.trim()) {
+    const a = alignPlain(text, s, song.syncDraft ? null : savedSync(s.id, text));
+    if (a.lines.length) { song.play = { segs: a.segs, length: a.length, lines: a.lines, words: true, plain: true }; return; }
   }
   const tl = songTimeline(s);
   const lines = [];
@@ -264,6 +278,8 @@ function buildPlay() {
 }
 
 function selectSong(id, byKeyboard = false) {
+  if (song.sync) song.sync = null;
+  song.note = '';
   song.current = SONGS.find((x) => x.id === id) || null;
   if (song.current) {
     state.keyIdx = song.current.key;
@@ -343,12 +359,15 @@ function songTick(dt) {
     else return;
   }
   let t = song.t + dt * song.current.bpm * song.speed / 60000;
-  if (song.mode === 'practice') {
+  if (song.mode === 'practice' && !song.sync) {
     for (const g of song.play.segs) {
       if (g.start > 0 && song.t < g.start && t >= g.start && state.degree !== g.deg) { t = g.start - 0.0001; song.waiting = true; break; }
     }
   }
-  if (t >= song.play.length) { t = -countIn(); song.built = { now: -1, next: -1 }; }
+  if (t >= song.play.length) {
+    if (song.sync) { stopSync('The song ended before the last line. Try Sync words again.'); return; }
+    t = -countIn(); song.built = { now: -1, next: -1 };
+  }
   clickBeats(song.t, t);
   song.t = t;
 }
@@ -411,6 +430,7 @@ function buildLine(el, line) {
 
 function renderPrompt() {
   if (!song.current || !song.play) return;
+  if (song.sync) { renderSyncPrompt(); return; }
   const { lines, segs } = song.play;
   const t = song.t;
   const li = lineIndexAt(t);
@@ -465,8 +485,10 @@ function renderPrompt() {
   // One quiet hint under the words, only when there's something to do.
   const firstName = chordName(state.keyIdx, segs[0].deg);
   let hint = '';
-  if (song.status === 'ready') hint = state.degree === segs[0].deg ? 'Press Space to start' : 'Play ' + firstName + ' to start, or press Space';
+  $('prompt').classList.remove('syncing');
+  if (song.status === 'ready') hint = song.note || (state.degree === segs[0].deg ? 'Press Space to start' : 'Play ' + firstName + ' to start, or press Space');
   else if (song.status === 'paused') hint = 'Paused. Press Space to go on';
+  if (song.status !== 'ready') song.note = '';
   $('prompt-hint').textContent = hint;
   // Section and progress
   const base = song.base;
@@ -623,9 +645,19 @@ function checkLyrics() {
   const text = $('lyrics-text').value;
   const out = $('lyrics-check');
   out.className = 'lyrics-check';
+  $('lyrics-sync').hidden = true;
   if (!text.trim()) { out.textContent = ''; return; }
+  if (!hasChords(text)) {
+    const a = alignPlain(text, song.current);
+    if (!a.lineCount) { out.textContent = ''; return; }
+    const synced = savedSync(song.current.id, text);
+    out.textContent = a.lineCount + (a.lineCount === 1 ? ' line' : ' lines') + ' in ' + a.sections + (a.sections === 1 ? ' section. ' : ' sections. ') +
+      (synced ? 'Synced to your timing.' : 'Lustre will time them with the song. If a line feels early or late, use Sync words.');
+    out.classList.add('ok');
+    $('lyrics-sync').hidden = false;
+    return;
+  }
   const a = alignLyrics(parseLyrics(text), song.current, song.current.key);
-  if (!a.markers) { out.textContent = 'No chords found yet. Lustre needs them to know when each line is sung.'; out.classList.add('warn'); return; }
   const n = a.markers + (a.markers === 1 ? ' chord change' : ' chord changes');
   if (a.mismatch) {
     out.textContent = n + ' found. On line ' + a.mismatch.line + ', the song has ' + chordName(song.current.key, a.mismatch.expected) + ' where you wrote ' + a.mismatch.found + ', so the words may drift from there.';
@@ -653,7 +685,7 @@ function closeLyrics() {
 }
 function saveLyrics(text) {
   try {
-    if (text === null) localStorage.removeItem(LYRICS_KEY(song.current.id));
+    if (text === null) { localStorage.removeItem(LYRICS_KEY(song.current.id)); storeSync(song.current.id, '', null); }
     else localStorage.setItem(LYRICS_KEY(song.current.id), text);
   } catch (e) { /* private browsing: keep them for this visit only */ song.current.lyrics = text || song.current.lyrics; }
   buildPlay();
@@ -667,6 +699,48 @@ $('lyrics-scrim').addEventListener('click', closeLyrics);
 $('lyrics-text').addEventListener('input', checkLyrics);
 $('lyrics-save').addEventListener('click', () => saveLyrics($('lyrics-text').value.trim() ? $('lyrics-text').value : null));
 $('lyrics-remove').addEventListener('click', () => saveLyrics(null));
+$('lyrics-sync').addEventListener('click', () => { const text = $('lyrics-text').value; if (text.trim()) { saveLyrics(text); startSync(); } });
+
+// ---------- Sync words ----------
+// Play the song once and tap Space as you start singing each line; Lustre
+// keeps those times for these words.
+function startSync() {
+  song.syncDraft = true;
+  buildPlay(); // automatic times, so the chords still guide you
+  song.syncDraft = false;
+  song.sync = { starts: [], n: song.play.lines.length };
+  resetSong('running');
+  renderSong();
+}
+function tapLine() {
+  const sy = song.sync;
+  if (song.t < -1) return; // too early: still counting in
+  sy.starts.push(Math.max(0, song.t));
+  song.built = { now: -1, next: -1 };
+  if (sy.starts.length >= sy.n) {
+    storeSync(song.current.id, lyricsFor(song.current), sy.starts);
+    stopSync('Words synced to your timing. Play ' + chordName(state.keyIdx, song.play.segs[0].deg) + ' to start.');
+  }
+}
+function stopSync(message) {
+  song.sync = null;
+  buildPlay();
+  resetSong('ready');
+  song.note = message;
+  renderSong();
+}
+function renderSyncPrompt() {
+  const sy = song.sync, lines = song.play.lines, k = sy.starts.length;
+  if (song.built.now !== 'sync' + k) {
+    buildLine($('pl-now'), lines[k]);
+    buildLine($('pl-next'), lines[k + 1] || null);
+    [...$('pl-now').children].forEach((el) => { el.dataset.st = 'now'; });
+    song.built = { now: 'sync' + k, next: -1 };
+  }
+  $('prompt').classList.add('syncing');
+  $('prompt-hint').textContent = song.t < 0 ? 'Get ready: tap Space as you start singing each line' : 'Tap Space as you start singing each line, ' + (k + 1) + ' of ' + sy.n + '. Esc stops.';
+  $('cue').classList.remove('show');
+}
 
 // The top bar steps back while a song plays and comes back when you move the mouse.
 let awakeTimer = 0;

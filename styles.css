@@ -376,3 +376,10 @@ body.song-running:not(.pointer-awake) .top, body.song-running:not(.pointer-awake
 .cue-beats i[hidden] { display: none; }
 .cue.urgent .cue-label { color: #f4f4f6; font-weight: 600; }
 .cue.urgent .glyph { animation-duration: 0.9s; }
+.lyrics-how .lyrics-alt { font-size: 13px; color: #8e8e98; }
+.lyrics-sync { min-height: 44px; padding: 0 18px; border: 0; border-radius: 12px; background: rgba(244,244,246,0.1); color: #f4f4f6; font: 600 14px Inter, system-ui, sans-serif; cursor: pointer; transition: background-color 0.12s, transform 0.08s; }
+.lyrics-sync:hover { background: rgba(244,244,246,0.16); }
+.lyrics-sync:active { transform: translateY(1px); }
+.lyrics-sync:focus-visible { outline: 2px solid #4fd8c4; outline-offset: 2px; }
+.lyrics-sync[hidden] { display: none; }
+.prompt.syncing .tk-ch { visibility: hidden; }

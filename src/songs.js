@@ -10,29 +10,39 @@
 //
 // Lyrics: only public-domain songs ship with words. Players can paste their
 // own for any song (saved in their browser only, see parseLyrics below).
+//
+// phrases: the timing map for pasted words. How many beats each sung line
+// takes, in order (cycled): most lines here last two bars, Stand by Me goes
+// 2, 2 and 4 bars. Worked out from the songs' published charts; check by ear.
 
 import { KEYS, DEGREES } from './music.js';
 
 export const SONGS = [
-  { id: 'birds', title: 'BIRDS OF A FEATHER', artist: 'Billie Eilish', key: 2, bpm: 105, meter: 4, beat: 4, // D major: D Bm Em A, a bar each
+  { id: 'birds', title: 'BIRDS OF A FEATHER', artist: 'Billie Eilish', key: 2, bpm: 105, meter: 4, beat: 4, phrases: [8], // D major: D Bm Em A, a bar each
     sections: [{ name: 'Verse', chords: [0, 5, 1, 4, 0, 5, 1, 4] }, { name: 'Chorus', chords: [0, 5, 1, 4, 0, 5, 1, 4] }] },
-  { id: 'made-for', title: 'What Was I Made For?', artist: 'Billie Eilish', key: 0, bpm: 78, meter: 4, beat: 4, // C major; chord lengths: check by ear
+  { id: 'made-for', title: 'What Was I Made For?', artist: 'Billie Eilish', key: 0, bpm: 78, meter: 4, beat: 4, phrases: [8], // C major; chord lengths: check by ear
     sections: [{ name: 'Verse', chords: [0, 2, 3, 0, 2, 3, 0, 2, 3] }, { name: 'Verse ending', chords: [5, 2, 3, 2, 1, 4] }] },
-  { id: 'ocean-eyes', title: 'ocean eyes', artist: 'Billie Eilish', key: 7, bpm: 145, meter: 4, beat: 4, // G major; chord lengths: check by ear
+  { id: 'ocean-eyes', title: 'ocean eyes', artist: 'Billie Eilish', key: 7, bpm: 145, meter: 4, beat: 4, phrases: [16], // G major; chord lengths: check by ear
     sections: [{ name: 'Verse', chords: [3, 4, 5, 3, 4, 5, 3, 4, 5, 0, 3] }, { name: 'Chorus', chords: [3, 4, 5, 3, 4, 5, 3, 4, 5, 0, 3] }] },
-  { id: 'lovely', title: 'lovely', artist: 'Billie Eilish & Khalid', key: 16, bpm: 115, meter: 4, beat: 4, // E minor: C Em Bm; chord lengths: check by ear
+  { id: 'lovely', title: 'lovely', artist: 'Billie Eilish & Khalid', key: 16, bpm: 115, meter: 4, beat: 4, phrases: [8], // E minor: C Em Bm; chord lengths: check by ear
     sections: [{ name: 'Verse', chords: [4, 0, 3, 4, 0, 3] }, { name: 'Chorus', chords: [4, 0, 3, 4, 0, 3] }] },
-  { id: 'let-it-be', title: 'Let It Be', artist: 'The Beatles', key: 0, bpm: 72, meter: 4, beat: 2, // C major, two chords a bar
+  { id: 'let-it-be', title: 'Let It Be', artist: 'The Beatles', key: 0, bpm: 72, meter: 4, beat: 2, phrases: [8], // C major, two chords a bar
     sections: [{ name: 'Verse', chords: [0, 4, 5, 3, 0, 4, 3, 0] }, { name: 'Chorus', chords: [5, 4, 3, 0, 0, 4, 3, 0] }] },
-  { id: 'someone-like-you', title: 'Someone Like You', artist: 'Adele', key: 9, bpm: 67, meter: 4, beat: 4, // A major: A E F#m D, a bar each
+  { id: 'someone-like-you', title: 'Someone Like You', artist: 'Adele', key: 9, bpm: 67, meter: 4, beat: 4, phrases: [8], // A major: A E F#m D, a bar each
     sections: [{ name: 'Verse', chords: [0, 4, 5, 3, 0, 4, 5, 3] }] },
-  { id: 'stand-by-me', title: 'Stand by Me', artist: 'Ben E. King', key: 9, bpm: 118, meter: 4, beat: 4, // A major: A A F#m F#m D E A A
+  { id: 'stand-by-me', title: 'Stand by Me', artist: 'Ben E. King', key: 9, bpm: 118, meter: 4, beat: 4, phrases: [8, 8, 16], // A major: A A F#m F#m D E A A
     sections: [{ name: 'Verse', chords: [0, 0, 5, 5, 3, 4, 0, 0] }] },
-  { id: 'perfect', title: 'Perfect', artist: 'Ed Sheeran', key: 8, bpm: 63, meter: 4, beat: 4, // A-flat major, 12/8 counted in four
+  { id: 'perfect', title: 'Perfect', artist: 'Ed Sheeran', key: 8, bpm: 63, meter: 4, beat: 4, phrases: [8], // A-flat major, 12/8 counted in four
     sections: [{ name: 'Verse', chords: [0, 5, 3, 4, 0, 5, 3, 4] }, { name: 'Chorus', chords: [5, 3, 0, 4, 5, 3, 0, 4] }] },
   { id: 'amazing-grace', title: 'Amazing Grace', artist: 'Traditional, words by John Newton (1779)', key: 7, bpm: 76, meter: 3, beat: 3, // G major, in three
     sections: [{ name: 'Verse 1', chords: [0, 3, 0, 4, 0, 3, 0, 5, 4, 0], durs: [6, 3, 9, 6, 6, 3, 3, 3, 3, 6] }],
-    lyrics: 'A[G]mazing grace, how [C]sweet the [G]sound,\nthat saved a wretch like [D]me.\nI [G]once was lost, but [C]now am [G]found,\nwas [Em]blind, but [D]now I [G]see.' }
+    lyrics: 'A[G]mazing grace, how [C]sweet the [G]sound,\nthat saved a wretch like [D]me.\nI [G]once was lost, but [C]now am [G]found,\nwas [Em]blind, but [D]now I [G]see.' },
+  { id: 'silent-night', title: 'Silent Night', artist: 'Traditional, words by Joseph Mohr (1818)', key: 0, bpm: 84, meter: 3, beat: 3, // C major, in three
+    sections: [{ name: 'Verse 1', chords: [0, 4, 0, 3, 0, 3, 0, 4, 0, 4, 0], durs: [12, 6, 6, 6, 6, 6, 6, 6, 9, 3, 6] }],
+    lyrics: '[C]Silent night, holy night,\n[G]All is calm, [C]all is bright,\n[F]Round yon virgin [C]mother and child,\n[F]Holy infant so [C]tender and mild,\n[G]Sleep in heavenly [C]peace,\nsleep in [G]heavenly [C]peace.' },
+  { id: 'jingle-bells', title: 'Jingle Bells', artist: 'Traditional, by James Lord Pierpont (1857)', key: 7, bpm: 120, meter: 4, beat: 4, // G major, the chorus
+    sections: [{ name: 'Chorus', chords: [0, 3, 0, 4, 0, 3, 0, 4, 0], durs: [16, 4, 4, 8, 16, 4, 4, 4, 4] }],
+    lyrics: '[G]Jingle bells, jingle bells, jingle all the way,\n[C]Oh what fun it [G]is to ride in a [D]one-horse open sleigh, hey!\n[G]Jingle bells, jingle bells, jingle all the way,\n[C]Oh what fun it [G]is to ride in a [D]one-horse open [G]sleigh!' }
 ];
 
 // The chord changes to play, in order. A chord held across bars counts once,
@@ -80,6 +90,7 @@ export function songTimeline(song) {
 // or chords on the line above the words. Lustre only uses the chords to know
 // where each change falls in the words; the chords it plays come from the song.
 
+const HEADER_RE = /^\s*(?:\[\s*(intro|verse|chorus|pre-?chorus|post-?chorus|bridge|outro|refrain|hook|interlude|instrumental|solo|tag|ending)\b[^\]]*\]|\(\s*(intro|verse|chorus|pre-?chorus|post-?chorus|bridge|outro|refrain|hook|interlude|instrumental|solo|tag|ending)\b[^)]*\)|(intro|verse|chorus|pre-?chorus|post-?chorus|bridge|outro|refrain|hook|interlude|instrumental|solo|tag|ending)(?:\s*\d+)?(?:\s*x\s*\d+)?\s*:?)\s*$/i;
 const CHORD_RE = /^([A-G])([#b♯♭]?)(m(?!aj)|min)?[a-zA-Z0-9+#°ø()]*(\/[A-G][#b♯♭]?)?$/;
 const ROOTS = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
 
@@ -103,6 +114,7 @@ export function chordDegree(name, keyIdx) {
   return i < 0 ? null : i;
 }
 
+const isHeader = (line) => HEADER_RE.test(line);
 const isChordLine = (line) => {
   const parts = line.trim().split(/\s+/).filter((p) => p && !/^[|\-x\d]+$/i.test(p));
   return parts.length > 0 && parts.every((p) => parseChord(p));
@@ -116,7 +128,7 @@ export function parseLyrics(text) {
   for (let i = 0; i < raw.length; i++) {
     let line = raw[i].replace(/\s+$/, '');
     if (!line.trim()) continue;
-    if (/^\s*[\[(]?\s*(intro|verse|chorus|pre-?chorus|bridge|outro|refrain|hook|interlude|instrumental|solo|tag|ending)\b[^\]]*[\])]?\s*:?\s*$/i.test(line)) continue;
+    if (isHeader(line)) continue;
     if (isChordLine(line)) {
       const next = raw[i + 1];
       const chords = [];
@@ -239,4 +251,87 @@ export function alignLyrics(lines, song, keyIdx = song.key) {
     lines: out.filter((l) => l.length).map((tokens) => ({ tokens, start: tokens[0].start, end: tokens[tokens.length - 1].end })),
     segs, length, markers, matched, mismatch
   };
+}
+
+// ---------- Words only ----------
+// Plain lyrics, with no chords: sections come from blank lines and headers
+// like [Chorus] (a section that repeats word for word is a chorus too). Each
+// line gets its phrase from the song's timing map, the chords follow the song,
+// and the chord letters land on the word sung when each chord starts.
+
+
+export function hasChords(text) {
+  return parseLyrics(text).some((pieces) => pieces.some((p) => p.chord));
+}
+
+export function plainStanzas(text) {
+  const out = [];
+  let cur = null, nextType = null;
+  for (const raw of String(text || '').replace(/\r/g, '').split('\n')) {
+    const line = raw.trim();
+    if (!line) { if (cur) { out.push(cur); cur = null; } continue; }
+    const h = HEADER_RE.exec(line);
+    if (h) { const name = h[1] || h[2] || h[3]; if (cur) { out.push(cur); cur = null; } nextType = /chorus|refrain|hook/i.test(name) && !/pre/i.test(name) ? 'chorus' : 'verse'; continue; }
+    if (/^\[[^\]]*\]$/.test(line)) continue; // other [notes]
+    if (!cur) { cur = { type: nextType, lines: [] }; nextType = null; }
+    cur.lines.push(line.replace(/\[[^\]]*\]/g, '').replace(/\s+/g, ' ').trim());
+  }
+  if (cur) out.push(cur);
+  const seen = new Map();
+  out.forEach((st) => { const k = st.lines.join('\n').toLowerCase(); seen.set(k, (seen.get(k) || 0) + 1); });
+  out.forEach((st) => { if (!st.type) st.type = seen.get(st.lines.join('\n').toLowerCase()) > 1 ? 'chorus' : 'verse'; });
+  return out.filter((st) => st.lines.length);
+}
+
+const sectionFor = (song, type) => (type === 'chorus' && song.sections.find((x) => /chorus/i.test(x.name))) || song.sections[0];
+
+// sync: optional array of line start times (beats) tapped by the player.
+export function alignPlain(text, song, sync = null) {
+  const stanzas = plainStanzas(text);
+  const phrases = song.phrases || [song.meter * 2];
+  const segs = [], lineSpans = [];
+  let t = 0;
+  stanzas.forEach((st) => {
+    const sec = sectionFor(song, st.type);
+    const start = t;
+    let pi = 0; // each section starts its phrasing again
+    st.lines.forEach((text) => { const len = phrases[pi++ % phrases.length]; lineSpans.push({ text, start: t, end: t + len }); t += len; });
+    // the section's chords, looped to fill the stanza
+    let c = start, i = 0;
+    while (c < t) {
+      const deg = sec.chords[i % sec.chords.length];
+      const len = Math.min(sec.durs ? sec.durs[i % sec.chords.length] : song.beat, t - c);
+      const last = segs[segs.length - 1];
+      if (last && last.deg === deg && last.end === c) last.end += len;
+      else segs.push({ deg, start: c, end: c + len, section: song.sections.indexOf(sec) });
+      c += len; i++;
+    }
+  });
+  let length = t;
+  if (sync && sync.length === lineSpans.length) {
+    lineSpans.forEach((l, i) => { l.start = sync[i]; l.end = i + 1 < sync.length ? sync[i + 1] : sync[i] + phrases[0]; });
+    length = Math.max(length, Math.ceil(lineSpans[lineSpans.length - 1].end));
+    if (segs.length && segs[segs.length - 1].end < length) segs[segs.length - 1].end = length;
+  }
+  const segAt = (x) => segs.find((g) => x >= g.start && x < g.end);
+  const lines = lineSpans.map((l) => {
+    const words = l.text.match(/\S+\s*/g) || [];
+    const span = (l.end - l.start) * 0.9; // the last bit of a line is usually a held note
+    const total = words.reduce((a, w) => a + w.trim().length, 0) || 1;
+    let acc = 0;
+    const tokens = words.map((w) => {
+      const s0 = l.start + span * acc / total;
+      acc += w.trim().length;
+      return { text: w, start: s0, end: l.start + span * acc / total, chord: null };
+    });
+    if (tokens.length) tokens[tokens.length - 1].end = l.end;
+    return { tokens, start: l.start, end: l.end };
+  }).filter((l) => l.tokens.length);
+  // Chord letters on the first word sung in each chord.
+  const labelled = new Set();
+  lines.forEach((l) => l.tokens.forEach((tk) => {
+    const g = segAt(tk.start);
+    if (g && !labelled.has(g)) { labelled.add(g); tk.chord = g.deg; }
+  }));
+  return { lines, segs, length, sections: stanzas.length, lineCount: lineSpans.length };
 }

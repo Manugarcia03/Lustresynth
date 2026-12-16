@@ -191,3 +191,34 @@ test('lyrics longer than the song loop the song', () => {
   assert.equal(a.length, songTimeline(s).length * 2);
 });
 console.log(passed + ' checks passed (with timing and lyrics)');
+
+// ---------- Words only ----------
+const { alignPlain, plainStanzas, hasChords } = await import('../src/songs.js');
+test('plain lyrics split into sections; a repeated one is a chorus', () => {
+  const st = plainStanzas('[Verse 1]\nline a\nline b\n\nhook one\nhook two\n\nline c\n\nhook one\nhook two');
+  assert.deepEqual(st.map((x) => [x.type, x.lines.length]), [['verse', 2], ['chorus', 2], ['verse', 1], ['chorus', 2]]);
+  assert.equal(hasChords('line a\nline b'), false);
+  assert.equal(hasChords('[G]line a'), true);
+});
+test('words only: each line takes its phrase and the chords land on words', () => {
+  const sb = SONGS.find((s) => s.id === 'stand-by-me');
+  const a = alignPlain('When the night has come\nAnd the land is dark\nAnd the moon is the only light we see\n\nWhen the night has come', sb);
+  assert.deepEqual(a.lines.map((l) => l.start), [0, 8, 16, 32]);
+  assert.equal(a.lines[0].tokens[0].chord, 0);
+  assert.equal(a.lines[1].tokens[0].chord, 5);
+  assert.equal(a.length, 40);
+});
+test('tapped line times replace the automatic ones', () => {
+  const s = SONGS.find((x) => x.id === 'someone-like-you');
+  const a = alignPlain('one\ntwo\nthree', s, [1, 10, 17]);
+  assert.deepEqual(a.lines.map((l) => l.start), [1, 10, 17]);
+});
+test('Silent Night and Jingle Bells words match every chord change', () => {
+  for (const id of ['silent-night', 'jingle-bells']) {
+    const s = SONGS.find((x) => x.id === id);
+    const a = alignLyrics(parseLyrics(s.lyrics), s);
+    assert.equal(a.mismatch, null, id);
+    assert.equal(a.markers, songTimeline(s).segs.length, id);
+  }
+});
+console.log(passed + ' checks passed (with words only)');
