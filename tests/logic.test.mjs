@@ -194,6 +194,7 @@ console.log(passed + ' checks passed (with timing and lyrics)');
 
 // ---------- Words only ----------
 const { alignPlain, plainStanzas, hasChords } = await import('../src/songs.js');
+globalThis.__songs = await import('../src/songs.js');
 test('plain lyrics split into sections; a repeated one is a chorus', () => {
   const st = plainStanzas('[Verse 1]\nline a\nline b\n\nhook one\nhook two\n\nline c\n\nhook one\nhook two');
   assert.deepEqual(st.map((x) => [x.type, x.lines.length]), [['verse', 2], ['chorus', 2], ['verse', 1], ['chorus', 2]]);
@@ -201,7 +202,7 @@ test('plain lyrics split into sections; a repeated one is a chorus', () => {
   assert.equal(hasChords('[G]line a'), true);
 });
 test('words only: each line takes its phrase and the chords land on words', () => {
-  const sb = SONGS.find((s) => s.id === 'stand-by-me');
+  const sb = { key: 9, meter: 4, beat: 4, phrases: [8, 8, 16], sections: [{ name: 'Verse', chords: [0, 0, 5, 5, 3, 4, 0, 0] }] }; // a song with no song map
   const a = alignPlain('When the night has come\nAnd the land is dark\nAnd the moon is the only light we see\n\nWhen the night has come', sb);
   assert.deepEqual(a.lines.map((l) => l.start), [0, 8, 16, 32]);
   assert.equal(a.lines[0].tokens[0].chord, 0);
@@ -226,7 +227,7 @@ console.log(passed + ' checks passed (with words only)');
 test('lovely: 28 pasted lines follow its song map after the intro', () => {
   const s = SONGS.find((x) => x.id === 'lovely');
   const a = alignPlain(Array.from({ length: 28 }, (_, i) => 'line ' + (i + 1) + ' has some words').join('\n'), s);
-  assert.equal(a.mapped, true);
+  assert.equal(a.map, 'lines');
   assert.deepEqual(a.lines.slice(0, 6).map((l) => l.start), [24, 28, 32, 36, 40, 48]); // verse a bar a line, pre-chorus two
   assert.deepEqual(a.lines[1].tokens.filter((t) => t.chord !== null).map((t) => t.chord), [0, 3]); // Em then Bm
   assert.deepEqual(a.lines[4].tokens.filter((t) => t.chord !== null).map((t) => t.chord), [4, 0, 3]); // C Em Bm
@@ -245,3 +246,25 @@ test('in a song, the wanted chord switches at once and passing shapes are skippe
   assert.equal(s.update('mute', 950, opts), 'mute');
 });
 console.log(passed + ' checks passed (with smooth changes)');
+
+test('every song map fits the song: whole bars, its key\'s shapes, a sensible length', () => {
+  const { formTimeline } = globalThis.__songs;
+  for (const s of SONGS.filter((x) => x.form)) {
+    const tl = formTimeline(s);
+    assert.equal(tl.length % s.meter, 0, s.title + ' whole bars');
+    for (const g of tl.segs) assert.ok(g.deg >= 0 && g.deg <= 5, s.title);
+    const minutes = tl.length / s.bpm;
+    assert.ok(minutes > 2 && minutes < 5.5, s.title + ' lasts ' + minutes.toFixed(1) + ' min');
+  }
+});
+test('pasted words find their sections by headers, or spread over the song', () => {
+  const s = SONGS.find((x) => x.id === 'stand-by-me');
+  const h = alignPlain('[Verse 1]\na b c\nd e f\n\n[Chorus]\ng h i\n\n[Verse 2]\nj k l', s);
+  assert.equal(h.map, 'headers');
+  assert.equal(h.lines[0].start, 32); // after the intro
+  assert.equal(h.lines[2].start, 96); // the chorus, after a 64-beat verse
+  const b = alignPlain('one line\ntwo line\nthree line', s);
+  assert.equal(b.map, 'block');
+  assert.ok(b.lines.every((l) => l.start >= 32));
+});
+console.log(passed + ' checks passed (with song maps for every song)');

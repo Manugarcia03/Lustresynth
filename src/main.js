@@ -2,7 +2,7 @@ import { KEYS, DEGREES, CHORD_LIGHTS, chordPcs, chordName, numeral, voiceLead, b
 import { fingersUp, classifyChord, Stabilizer, assignHands, rightControls, HandSmoother } from './gesture.js';
 import { Engine, SOUND_PRESETS } from './audio.js';
 import { Renderer, hexToRgb } from './visuals.js';
-import { SONGS, songTimeline, parseLyrics, alignLyrics, alignPlain, hasChords } from './songs.js';
+import { SONGS, songTimeline, formTimeline, parseLyrics, alignLyrics, alignPlain, hasChords } from './songs.js';
 
 const $ = (id) => document.getElementById(id);
 const video = $('cam');
@@ -268,12 +268,16 @@ function buildPlay() {
     const a = alignPlain(text, s, song.syncDraft ? null : savedSync(s.id, text));
     if (a.lines.length) { song.play = { segs: a.segs, length: a.length, lines: a.lines, words: true, plain: true }; addGapLines(song.play, s.meter); return; }
   }
-  const tl = songTimeline(s);
+  // No words: the chord names, in lines of up to four, each section starting a new line.
+  const tl = s.form ? formTimeline(s) : songTimeline(s);
   const lines = [];
-  for (let i = 0; i < tl.segs.length; i += 4) {
-    const tokens = tl.segs.slice(i, i + 4).map((g) => ({ start: g.start, end: g.end, chord: g.deg, chordOnly: true }));
-    lines.push({ tokens, start: tokens[0].start, end: tokens[tokens.length - 1].end });
-  }
+  let cur = [];
+  const flush = () => { if (cur.length) lines.push({ tokens: cur, start: cur[0].start, end: cur[cur.length - 1].end }); cur = []; };
+  tl.segs.forEach((g, i) => {
+    if (cur.length === 4 || (i > 0 && g.name !== tl.segs[i - 1].name)) flush();
+    cur.push({ start: g.start, end: g.end, chord: g.deg, chordOnly: true });
+  });
+  flush();
   song.play = { segs: tl.segs, length: tl.length, lines, words: false };
 }
 
@@ -691,17 +695,15 @@ function checkLyrics() {
     const a = alignPlain(text, song.current);
     if (!a.lineCount) { out.textContent = ''; return; }
     const synced = savedSync(song.current.id, text);
-    let msg;
-    if (a.mapped) msg = a.lineCount + ' lines, matched line by line to Lustre’s map of the song.' + (synced ? ' Synced to your timing.' : '');
-    else {
-      msg = a.lineCount + (a.lineCount === 1 ? ' line' : ' lines') + ', ' + a.sections + (a.sections === 1 ? ' section.' : ' sections.');
-      if (a.mapLines) msg += ' Lustre’s map of this song has ' + a.mapLines + ' lines: paste every line, choruses included, and the words follow it exactly.';
-      else if (a.sections === 1 && a.lineCount > 8) msg += ' Leave a blank line between verses and choruses so Lustre can tell them apart.';
-      else if (synced) msg += ' Synced to your timing.';
-      else msg += ' If a line lands early or late, Sync words lets you tap in the timing.';
-    }
+    let msg = a.lineCount + (a.lineCount === 1 ? ' line' : ' lines');
+    if (a.map === 'lines' || a.map === 'sections') msg += ', matched to the song’s verses and choruses.';
+    else if (a.map === 'headers') msg += ', placed by their [Verse] and [Chorus] headers.';
+    else if (a.map === 'block') msg += ', spread over the whole song. Headers like [Verse] and [Chorus] place them more exactly.';
+    else msg += ', ' + a.sections + (a.sections === 1 ? ' section.' : ' sections.');
+    if (synced) msg += ' Synced to your timing.';
+    else if (!a.map && a.sections === 1 && a.lineCount > 8) msg += ' Leave a blank line between verses and choruses so Lustre can tell them apart.';
     out.textContent = msg;
-    out.classList.add(a.mapped || (a.sections > 1 && !a.mapLines) ? 'ok' : 'warn');
+    out.classList.add(a.map === 'block' || (!a.map && a.sections === 1 && a.lineCount > 8) ? 'warn' : 'ok');
     $('lyrics-sync').hidden = false;
     return;
   }
