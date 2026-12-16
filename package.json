@@ -1,0 +1,9 @@
+{
+  "name": "lustre-synth",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "python3 serve.py",
+    "test": "node tests/logic.test.mjs"
+  }
+}

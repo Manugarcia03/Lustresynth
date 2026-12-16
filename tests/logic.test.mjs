@@ -1,0 +1,140 @@
+// Run with: node tests/logic.test.mjs
+import assert from 'node:assert/strict';
+import { fingersUp, classifyChord, Stabilizer, assignHands, rightControls } from '../src/gesture.js';
+import { chordPcs, chordName, voiceLead, KEYS } from '../src/music.js';
+
+// Builds 21 MediaPipe-style points for a hand. up = [thumb, index, middle, ring, little].
+function makeHand(up, { cx = 0.3, cy = 0.75, s = 0.12, mirror = false } = {}) {
+  const pts = [];
+  const m = mirror ? -1 : 1;
+  const put = (x, y) => pts.push({ x: cx + x * s * m, y: cy + y * s, z: 0 });
+  put(0, 0);
+  const fingers = [
+    { base: [-0.32, -0.22], dir: [-0.62, -0.78], len: [0.32, 0.27, 0.22], thumb: true },
+    { base: [-0.27, -0.92], dir: [-0.04, -1], len: [0.36, 0.26, 0.22] },
+    { base: [0, -0.98], dir: [0, -1], len: [0.4, 0.28, 0.24] },
+    { base: [0.24, -0.92], dir: [0.04, -1], len: [0.36, 0.26, 0.2] },
+    { base: [0.45, -0.8], dir: [0.1, -1], len: [0.28, 0.2, 0.17] }
+  ];
+  fingers.forEach((f, i) => {
+    let [x, y] = f.base;
+    put(x, y);
+    if (up[i]) f.len.forEach((l) => { x += f.dir[0] * l; y += f.dir[1] * l; put(x, y); });
+    else if (f.thumb) [[-0.18, -0.42], [-0.02, -0.56], [0.1, -0.62]].forEach((p) => put(p[0], p[1]));
+    else [[0.02, -0.18], [0.03, -0.06], [0.02, 0.06]].forEach((p) => put(f.base[0] + p[0], f.base[1] + p[1]));
+  });
+  return pts;
+}
+
+let passed = 0;
+const test = (name, fn) => { fn(); passed++; console.log('ok  ' + name); };
+
+const shapes = [
+  ['I, one finger', [0, 1, 0, 0, 0], 0],
+  ['ii, two fingers', [0, 1, 1, 0, 0], 1],
+  ['iii, three fingers', [0, 1, 1, 1, 0], 2],
+  ['IV, four fingers thumb tucked', [0, 1, 1, 1, 1], 3],
+  ['V, open hand', [1, 1, 1, 1, 1], 4],
+  ['vi, little finger only', [0, 0, 0, 0, 1], 5],
+  ['fist mutes', [0, 0, 0, 0, 0], 'mute'],
+  ['I with thumb out is still I', [1, 1, 0, 0, 0], 0]
+];
+for (const [name, up, want] of shapes) {
+  for (const mirror of [false, true]) {
+    test(name + (mirror ? ' (other hand)' : ''), () => {
+      const hand = makeHand(up.map(Boolean), { mirror });
+      const got = fingersUp(hand);
+      assert.deepEqual(got.slice(1), up.slice(1).map(Boolean), 'fingers ' + JSON.stringify(got));
+      assert.equal(classifyChord(got), want);
+    });
+  }
+}
+
+test('in-between shapes keep the last chord', () => {
+  assert.equal(classifyChord([false, false, true, true, false]), null);
+});
+
+test('stabilizer waits 100 ms before switching', () => {
+  const s = new Stabilizer(100);
+  assert.equal(s.update(0, 0), null);
+  assert.equal(s.update(0, 120), 0);
+  assert.equal(s.update(4, 130), 0);
+  assert.equal(s.update(4, 200), 0);
+  assert.equal(s.update(4, 231), 4);
+  assert.equal(s.update(null, 240), 4);
+});
+
+test('hands are split by screen side and mirrored', () => {
+  const a = makeHand([0, 1, 0, 0, 0], { cx: 0.75 });
+  const b = makeHand([1, 1, 1, 1, 1], { cx: 0.25 });
+  const { left, right } = assignHands([a, b]);
+  assert.ok(left[0].x < 0.5 && right[0].x > 0.5);
+  assert.equal(classifyChord(fingersUp(left)), 0);
+  const one = assignHands([makeHand([1, 1, 1, 1, 1], { cx: 0.2 })]);
+  assert.equal(one.left, null);
+  assert.ok(one.right);
+});
+
+test('right hand height sets volume, side sets brightness', () => {
+  const high = rightControls(makeHand([1, 1, 1, 1, 1], { cx: 0.9, cy: 0.35 }));
+  const low = rightControls(makeHand([1, 1, 1, 1, 1], { cx: 0.55, cy: 0.95 }));
+  assert.ok(high.volume > low.volume);
+  assert.ok(high.brightness > low.brightness);
+  assert.ok(high.volume <= 1 && low.volume >= 0);
+});
+
+test('chords in C major, G major, A minor and E minor', () => {
+  assert.deepEqual([0, 1, 2, 3, 4, 5].map((d) => chordName(0, d)), ['C', 'Dm', 'Em', 'F', 'G', 'Am']);
+  assert.deepEqual([0, 1, 2, 3, 4, 5].map((d) => chordName(7, d)), ['G', 'Am', 'Bm', 'C', 'D', 'Em']);
+  assert.deepEqual(chordPcs(0, 5), [9, 0, 4]);
+  assert.equal(KEYS.length, 24);
+  const aMinor = KEYS.findIndex((k) => k.name === 'A minor');
+  assert.deepEqual([0, 1, 2, 3, 4, 5].map((d) => chordName(aMinor, d)), ['Am', 'C', 'Dm', 'Em', 'F', 'G']);
+  const eMinor = KEYS.findIndex((k) => k.name === 'E minor');
+  assert.deepEqual([0, 1, 2, 3, 4, 5].map((d) => chordName(eMinor, d)), ['Em', 'G', 'Am', 'Bm', 'C', 'D']);
+});
+
+test('voice leading moves notes as little as possible', () => {
+  const c = voiceLead(chordPcs(0, 0), null);
+  const f = voiceLead(chordPcs(0, 3), c);
+  const moved = c.reduce((s, n, i) => s + Math.abs(n - f[i]), 0);
+  assert.ok(moved <= 4, 'C to F moved ' + moved + ' semitones: ' + c + ' -> ' + f);
+  for (const v of [c, f]) assert.ok(v[2] - v[0] <= 12 && v[0] >= 52 && v[2] <= 79);
+});
+
+console.log(`\n${passed} checks passed`);
+
+// ---------- Song mode ----------
+const { SONGS, songSteps, advance } = await import('../src/songs.js');
+test('every song uses only the six shapes and a real key', () => {
+  for (const s of SONGS) {
+    assert.ok(KEYS[s.key], s.title + ' key');
+    for (const sec of s.sections) for (const d of sec.chords) assert.ok(Number.isInteger(d) && d >= 0 && d <= 5, s.title);
+  }
+});
+test('song steps merge a chord held across bars', () => {
+  const steps = songSteps(SONGS.find((s) => s.id === 'stand-by-me'));
+  assert.deepEqual(steps.map((x) => x.deg), [0, 5, 3, 4, 0]);
+});
+test('song advances only on the expected chord and loops', () => {
+  const steps = songSteps(SONGS.find((s) => s.id === 'birds'));
+  assert.equal(advance(steps, 0, 5), 0);
+  assert.equal(advance(steps, 0, 0), 1);
+  assert.equal(advance(steps, steps.length - 1, steps[steps.length - 1].deg), 0);
+});
+test('Birds of a Feather reads D Bm Em A in D major', () => {
+  const s = SONGS.find((x) => x.id === 'birds');
+  assert.deepEqual(s.sections[0].chords.slice(0, 4).map((d) => chordName(s.key, d)), ['D', 'Bm', 'Em', 'A']);
+});
+test('lovely reads C Em Bm in E minor', () => {
+  const s = SONGS.find((x) => x.id === 'lovely');
+  assert.deepEqual(s.sections[0].chords.slice(0, 3).map((d) => chordName(s.key, d)), ['C', 'Em', 'Bm']);
+});
+test('chord names are spelled for the key', () => {
+  const name = (key, d) => chordName(KEYS.findIndex((k) => k.name === key), d);
+  assert.equal(name('E major', 2), 'G♯m');
+  assert.equal(name('A♭ major', 3), 'D♭');
+  assert.equal(name('F major', 3), 'B♭');
+  assert.equal(name('E minor', 3), 'Bm');
+});
+console.log(passed + ' checks passed (with song mode)');
