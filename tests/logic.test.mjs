@@ -138,3 +138,56 @@ test('chord names are spelled for the key', () => {
   assert.equal(name('E minor', 3), 'Bm');
 });
 console.log(passed + ' checks passed (with song mode)');
+
+// ---------- Timing and lyrics ----------
+const { songTimeline, parseLyrics, alignLyrics, chordDegree } = await import('../src/songs.js');
+test('every song has a tempo, a meter and chord lengths that fill whole bars', () => {
+  for (const s of SONGS) {
+    assert.ok(s.bpm > 30 && s.bpm < 220 && s.meter >= 2, s.title + ' timing');
+    const tl = songTimeline(s);
+    assert.equal(tl.length % s.meter, 0, s.title + ' fills whole bars');
+    for (const sec of s.sections) if (sec.durs) assert.equal(sec.durs.length, sec.chords.length, s.title + ' durs');
+  }
+});
+test('the timeline merges a held chord into one segment', () => {
+  const tl = songTimeline(SONGS.find((s) => s.id === 'stand-by-me'));
+  assert.deepEqual(tl.segs.map((x) => [x.deg, x.end - x.start]), [[0, 8], [5, 8], [3, 4], [4, 4], [0, 8]]);
+});
+test('chord names map to the six shapes in any key', () => {
+  assert.equal(chordDegree('F#m', 9), 5);
+  assert.equal(chordDegree('Bm', 16), 3);
+  assert.equal(chordDegree('G7', 7), 0);
+  assert.equal(chordDegree('C/G', 7), 3);
+  assert.equal(chordDegree('Bb', 7), null);
+});
+test('Amazing Grace lyrics line up with every chord change', () => {
+  const ag = SONGS.find((s) => s.id === 'amazing-grace');
+  const a = alignLyrics(parseLyrics(ag.lyrics), ag);
+  assert.equal(a.markers, 10);
+  assert.equal(a.matched, 10);
+  assert.equal(a.mismatch, null);
+  assert.equal(a.length, 48);
+  const first = a.lines[0].tokens;
+  assert.equal(first[0].text, 'A');
+  assert.equal(first[0].start, -1);
+  assert.equal(first.find((t) => t.text.startsWith('sweet')).start, 6);
+});
+test('chords written above the words are read too, and headers skipped', () => {
+  const lines = parseLyrics('[Verse 1]\n G              C        G\nAmazing grace, how sweet the sound\nChorus:\n');
+  assert.equal(lines.length, 1);
+  assert.deepEqual(lines[0].map((p) => p.chord), ['G', 'C', 'G']);
+  assert.equal(lines[0].map((p) => p.text).join(''), 'Amazing grace, how sweet the sound');
+});
+test('a chord that does not match the song is reported with its line', () => {
+  const ag = SONGS.find((s) => s.id === 'amazing-grace');
+  const a = alignLyrics(parseLyrics('[G]Amazing grace\n[Am]how sweet'), ag);
+  assert.deepEqual(a.mismatch, { line: 2, expected: 3, found: 'Am' });
+});
+test('lyrics longer than the song loop the song', () => {
+  const s = SONGS.find((x) => x.id === 'someone-like-you');
+  const text = Array(3).fill('[A]one [E]two [F#m]three [D]four').join('\n');
+  const a = alignLyrics(parseLyrics(text), s);
+  assert.equal(a.markers, 12);
+  assert.equal(a.length, songTimeline(s).length * 2);
+});
+console.log(passed + ' checks passed (with timing and lyrics)');

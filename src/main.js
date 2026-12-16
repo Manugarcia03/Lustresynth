@@ -2,7 +2,7 @@ import { KEYS, DEGREES, CHORD_LIGHTS, chordPcs, chordName, numeral, voiceLead, b
 import { fingersUp, classifyChord, Stabilizer, assignHands, rightControls, HandSmoother } from './gesture.js';
 import { Engine, SOUND_PRESETS } from './audio.js';
 import { Renderer, hexToRgb } from './visuals.js';
-import { SONGS, songSteps, advance } from './songs.js';
+import { SONGS, songTimeline, parseLyrics, alignLyrics } from './songs.js';
 
 const $ = (id) => document.getElementById(id);
 const video = $('cam');
@@ -152,15 +152,20 @@ function setChord(deg, force = false) {
   state.voicing = voiceLead(pcs, state.voicing);
   engine.playChord([bassNote(pcs), ...state.voicing]);
   renderer.setNotes([bassNote(pcs), ...state.voicing]);
-  const changed = deg !== state.degree;
   state.degree = deg;
-  if (changed) songPlayed(deg);
   renderChord();
 }
 
 window.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape') { if (!$('songs').hidden) closeSongs(); else if (song.chart) toggleChart(false); return; }
-  if (e.target.tagName === 'SELECT' || e.target.tagName === 'INPUT' || !$('songs').hidden) return;
+  if (e.key === 'Escape') {
+    if (!$('lyrics').hidden) closeLyrics();
+    else if (!$('songs').hidden) closeSongs();
+    else if (song.chart) toggleChart(false);
+    return;
+  }
+  const typing = ['SELECT', 'INPUT', 'TEXTAREA'].includes(e.target.tagName);
+  if (typing || !$('songs').hidden || !$('lyrics').hidden) return;
+  if (e.code === 'Space' && song.current) { e.preventDefault(); playPause(); return; }
   if (e.key >= '1' && e.key <= '6') { state.keyboardChord = Number(e.key) - 1; setChord(state.keyboardChord); }
   else if (e.key === '0') { state.keyboardChord = null; setChord(null); }
   else if (e.key === '[' && song.current) transpose(-1);
@@ -223,32 +228,79 @@ document.addEventListener('click', (e) => {
 });
 
 // ---------- Song mode ----------
-// Pick a song and the key follows it. With "Show what's next" on, the next
-// shape appears beside your left hand and waits until you play it.
-const song = { current: null, steps: [], pos: 0, cheat: true, chart: false, played: -1 };
+// Pick a song and the key and tempo follow it. The words (or the chord names,
+// when a song has no lyrics yet) sit at the top; one line under the words of
+// the chord you're playing drains as its beats pass: when it runs out, change.
+// Play along moves at the song's tempo; Practice waits at every change.
+const SPEEDS = [1, 0.9, 0.8, 0.7, 0.6, 0.5];
+const song = {
+  current: null, play: null, t: 0, status: 'idle', mode: 'play', speed: 1,
+  cheat: true, chart: false, waiting: false, built: { now: -1, next: -1 }
+};
+const LYRICS_KEY = (id) => 'lustre.lyrics.' + id;
+function savedLyrics(id) { try { return localStorage.getItem(LYRICS_KEY(id)); } catch (e) { return null; } }
+function lyricsFor(s) { return (s && (savedLyrics(s.id) ?? s.lyrics)) || null; }
+const countIn = () => song.current.meter;
 
-function songPlayed(deg) {
-  if (!song.current) return;
-  const next = advance(song.steps, song.pos, deg);
-  if (next !== song.pos) { song.played = song.pos; song.pos = next; }
-  renderSong();
+// The song as timed lines: words when there are lyrics, chord names otherwise.
+function buildPlay() {
+  const s = song.current;
+  const text = lyricsFor(s);
+  if (text) {
+    const a = alignLyrics(parseLyrics(text), s, s.key);
+    if (a.markers > 0) { song.play = { segs: a.segs, length: a.length, lines: a.lines, words: true }; return; }
+  }
+  const tl = songTimeline(s);
+  const lines = [];
+  for (let i = 0; i < tl.segs.length; i += 4) {
+    const tokens = tl.segs.slice(i, i + 4).map((g) => ({ start: g.start, end: g.end, chord: g.deg, chordOnly: true }));
+    lines.push({ tokens, start: tokens[0].start, end: tokens[tokens.length - 1].end });
+  }
+  song.play = { segs: tl.segs, length: tl.length, lines, words: false };
 }
 
 function selectSong(id, byKeyboard = false) {
   song.current = SONGS.find((x) => x.id === id) || null;
-  song.steps = song.current ? songSteps(song.current) : [];
-  song.pos = 0;
-  song.played = -1;
   if (song.current) {
     state.keyIdx = song.current.key;
     $('key').value = String(song.current.key);
     state.voicing = null;
     renderRail();
     if (state.degree !== null) setChord(state.degree, true);
-  } else if (song.chart) toggleChart(false);
+    buildPlay();
+    resetSong();
+  } else {
+    song.play = null;
+    song.status = 'idle';
+    if (song.chart) toggleChart(false);
+  }
   $('song-name').textContent = song.current ? song.current.title : 'Free play';
   closeSongs(byKeyboard);
   renderSong();
+}
+
+function resetSong(status = 'ready') {
+  song.t = -countIn();
+  song.status = status;
+  song.waiting = false;
+  song.built = { now: -1, next: -1 };
+}
+function playPause() {
+  if (!song.current) return;
+  if (song.status === 'running') song.status = 'paused';
+  else song.status = 'running';
+  renderSong();
+}
+function cycleSpeed() {
+  song.speed = SPEEDS[(SPEEDS.indexOf(song.speed) + 1) % SPEEDS.length];
+  renderSong();
+}
+function setMode(mode) {
+  song.mode = mode;
+  song.waiting = false;
+  $('mode-play').setAttribute('aria-checked', String(mode === 'play'));
+  $('mode-practice').setAttribute('aria-checked', String(mode === 'practice'));
+  $('mode-note').textContent = mode === 'play' ? 'Moves at the song’s tempo. Change when the line under the words runs out.' : 'Waits for you at every chord change, so you can learn the shapes first.';
 }
 
 // Sing it higher or lower: same shapes, new key, same major or minor.
@@ -261,6 +313,7 @@ function transpose(delta) {
   state.voicing = null;
   renderRail();
   if (state.degree !== null) setChord(state.degree, true);
+  song.built = { now: -1, next: -1 };
   renderSong();
 }
 function keyShift() {
@@ -272,49 +325,181 @@ $('key-down').addEventListener('click', () => transpose(-1));
 $('key-up').addEventListener('click', () => transpose(1));
 $('key-reset').addEventListener('click', () => transpose(-keyShift()));
 
+const segIndexAt = (t) => song.play.segs.findIndex((g) => t >= g.start && t < g.end);
+const lineIndexAt = (t) => { let li = 0; song.play.lines.forEach((l, i) => { if (t >= l.start) li = i; }); return li; };
+
+// Moves the song clock. Called every frame.
+function songTick(dt) {
+  if (!song.current || !song.play) return;
+  const first = song.play.segs[0];
+  if (song.status === 'ready' && state.degree === first.deg) song.status = 'running'; // play the first chord to start
+  if (song.status !== 'running') return;
+  if (song.waiting) {
+    const i = song.play.segs.findIndex((g) => g.start >= song.t);
+    if (i >= 0 && state.degree === song.play.segs[i].deg) { song.waiting = false; song.t = song.play.segs[i].start; }
+    else return;
+  }
+  let t = song.t + dt * song.current.bpm * song.speed / 60000;
+  if (song.mode === 'practice') {
+    for (const g of song.play.segs) {
+      if (g.start > 0 && song.t < g.start && t >= g.start && state.degree !== g.deg) { t = g.start - 0.0001; song.waiting = true; break; }
+    }
+  }
+  if (t >= song.play.length) { t = -countIn(); song.built = { now: -1, next: -1 }; }
+  song.t = t;
+}
+
 function renderSong() {
   const on = !!song.current;
+  document.body.classList.toggle('song-on', on);
+  document.body.classList.toggle('song-running', on && song.status === 'running');
   $('song-status').hidden = !on;
-  $('cue').hidden = !on || !song.cheat;
+  $('prompt').hidden = !on;
   $('chart-btn').hidden = !on;
   $('key-down').hidden = $('key-up').hidden = !on;
-  if (!on) return;
-  const step = song.steps[song.pos];
-  $('song-section').textContent = song.current.sections[step.section].name;
+  if (!on) { $('cue').hidden = true; return; }
   $('key-reset').hidden = keyShift() === 0;
   $('key-reset').textContent = 'Back to ' + KEYS[song.current.key].name;
-  $('song-bar').style.width = Math.round((song.pos / song.steps.length) * 100) + '%';
-  const cue = $('cue');
-  cue.style.setProperty('--next', CHORD_LIGHTS[step.deg]);
-  setGlyph($('cue-glyph'), DEGREES[step.deg].fingers);
-  setChordText($('cue-name'), chordName(state.keyIdx, step.deg));
-  $('cue-hint').textContent = DEGREES[step.deg].hint;
+  const running = song.status === 'running';
+  $('play-btn').setAttribute('aria-label', running ? 'Pause the song' : 'Play the song');
+  $('play-icon-pause').style.display = running ? '' : 'none';
+  $('play-icon-play').style.display = running ? 'none' : '';
+  $('restart-btn').hidden = song.status !== 'paused';
+  $('speed-btn').textContent = 'Speed ' + Math.round(song.speed * 100) + '%';
+  $('lyrics-btn').textContent = lyricsFor(song.current) ? 'Lyrics' : 'Add lyrics';
   if (song.chart) renderChart();
+}
+
+// The prompt: the line you're on (with its chord letters and the hold line)
+// and the next line, words only until its last bar comes round.
+function chordLabel(el, deg) { setChordText(el, chordName(state.keyIdx, deg)); }
+function buildLine(el, line) {
+  el.innerHTML = '';
+  if (!line) return;
+  line.tokens.forEach((tk) => {
+    const s = document.createElement('span');
+    s.className = 'tk' + (tk.chordOnly ? ' tk-only' : '');
+    const ch = document.createElement('span'); ch.className = 'tk-ch';
+    const w = document.createElement('span'); w.className = 'tk-w';
+    if (tk.chordOnly) chordLabel(w, tk.chord);
+    else { w.textContent = tk.text; if (tk.chord !== null) chordLabel(ch, tk.chord); }
+    if (tk.chord !== null && !tk.chordOnly) ch.style.setProperty('--c', CHORD_LIGHTS[tk.chord]);
+    const bar = document.createElement('span'); bar.className = 'tk-bar';
+    bar.appendChild(document.createElement('i'));
+    s.append(ch, w, bar);
+    el.appendChild(s);
+  });
+}
+
+function renderPrompt() {
+  if (!song.current || !song.play) return;
+  const { lines, segs } = song.play;
+  const t = song.t;
+  const li = lineIndexAt(t);
+  const ni = li + 1 < lines.length ? li + 1 : 0;
+  if (song.built.now !== li || song.built.next !== ni || song.built.key !== state.keyIdx) {
+    buildLine($('pl-now'), lines[li]);
+    buildLine($('pl-next'), ni !== li ? lines[ni] : null);
+    song.built = { now: li, next: ni, key: state.keyIdx };
+  }
+  const line = lines[li];
+  const counting = t < 0;
+  const si = counting ? 0 : segIndexAt(t);
+  const seg = segs[Math.max(0, si)];
+  const col = counting ? '#f4f4f6' : CHORD_LIGHTS[seg.deg];
+  const inSeg = line.tokens.map((tk) => tk.start >= seg.start && tk.start < seg.end);
+  const weights = line.tokens.map((tk) => (tk.chordOnly ? 4 : Math.max(1, (tk.text || '').trim().length)));
+  const total = weights.reduce((a, w, i) => a + (inSeg[i] ? w : 0), 0) || 1;
+  let before = 0;
+  const els = $('pl-now').children;
+  line.tokens.forEach((tk, i) => {
+    const el = els[i];
+    if (!el) return;
+    const st = t >= tk.end ? 'past' : t >= tk.start ? 'now' : 'future';
+    el.dataset.st = st;
+    const on = inSeg[i] && song.status !== 'idle';
+    el.classList.toggle('held', on);
+    if (on) {
+      const last = i === line.tokens.length - 1 || !inSeg[i + 1];
+      const firstIn = i === 0 || !inSeg[i - 1];
+      el.classList.toggle('held-first', firstIn);
+      el.classList.toggle('held-last', last);
+      el.style.setProperty('--hold', col);
+      let f;
+      if (counting) { const p = (t + countIn()) / countIn() * total; f = (p - before) / weights[i]; }
+      else { const a = Math.max(tk.start, seg.start), b = Math.min(tk.end, seg.end); f = b > a ? (t - a) / (b - a) : (t >= b ? 1 : 0); }
+      before += weights[i];
+      el.lastChild.firstChild.style.width = Math.round(Math.max(0, Math.min(1, f)) * 100) + '%';
+    }
+  });
+  // Chord letters on the next line fade in during its last bar.
+  const next = lines[ni];
+  $('pl-next').classList.toggle('show-chords', !!next && ni !== li && t >= (ni > li ? next.start : song.play.length) - song.current.meter);
+  // One quiet hint under the words, only when there's something to do.
+  const firstName = chordName(state.keyIdx, segs[0].deg);
+  let hint = '';
+  if (song.status === 'ready') hint = 'Play ' + firstName + ' to start, or press Space';
+  else if (song.status === 'paused') hint = 'Paused. Press Space to go on';
+  else if (song.waiting) { const g = segs.find((x) => x.start >= t); if (g) hint = 'Play ' + chordName(state.keyIdx, g.deg) + ' to go on'; }
+  $('prompt-hint').textContent = hint;
+  // Section and progress
+  const base = songTimeline(song.current);
+  const bt = ((Math.max(0, t) % base.length) + base.length) % base.length;
+  const bs = base.segs.find((g) => bt >= g.start && bt < g.end) || base.segs[0];
+  $('song-section').textContent = song.current.sections[bs.section].name;
+  $('song-bar').style.width = Math.round(((t + countIn()) / (song.play.length + countIn())) * 100) + '%';
+  // The next shape, beside your hand: always when starting, practising or
+  // waiting; otherwise in the last beat before a change.
+  const nextSeg = counting || song.status === 'ready' ? segs[0] : segs[si + 1] || segs[0];
+  const showCue = song.cheat && (song.status !== 'running' || counting || song.mode === 'practice' || song.waiting || t >= seg.end - 1);
+  const cue = $('cue');
+  cue.hidden = false;
+  cue.classList.toggle('show', showCue);
+  if (cue.dataset.deg !== String(nextSeg.deg) + ':' + state.keyIdx) {
+    cue.dataset.deg = String(nextSeg.deg) + ':' + state.keyIdx;
+    cue.style.setProperty('--next', CHORD_LIGHTS[nextSeg.deg]);
+    setGlyph($('cue-glyph'), DEGREES[nextSeg.deg].fingers);
+    setChordText($('cue-name'), chordName(state.keyIdx, nextSeg.deg));
+    $('cue-hint').textContent = DEGREES[nextSeg.deg].hint;
+  }
+  if (song.chart) markChart(bs);
+  document.body.classList.toggle('song-running', song.status === 'running');
 }
 
 function renderChart() {
   $('chart-title').textContent = song.current.title;
-  $('chart-meta').textContent = song.current.artist + ', ' + KEYS[state.keyIdx].name;
+  $('chart-meta').textContent = song.current.artist + ', ' + KEYS[state.keyIdx].name + ', ' + song.current.bpm + ' bpm';
   const body = $('chart-body');
   body.innerHTML = '';
+  const base = songTimeline(song.current);
   song.current.sections.forEach((sec, si) => {
     const wrap = document.createElement('div');
     wrap.className = 'chart-sec';
     const label = document.createElement('span');
     label.textContent = sec.name;
     const ol = document.createElement('ol');
-    song.steps.forEach((st, i) => {
-      if (st.section !== si) return;
+    base.segs.forEach((g, i) => {
+      if (g.section !== si) return;
       const li = document.createElement('li');
-      setChordText(li, chordName(state.keyIdx, st.deg));
-      li.style.setProperty('--c', CHORD_LIGHTS[st.deg]);
-      if (i === song.pos) { li.className = 'next'; li.setAttribute('aria-current', 'step'); }
-      else if (i === song.played) li.className = 'now';
-      else if (i < song.pos) li.className = 'past';
+      li.dataset.i = i;
+      setChordText(li, chordName(state.keyIdx, g.deg));
+      const beats = document.createElement('small');
+      beats.textContent = (g.end - g.start) + '';
+      beats.setAttribute('aria-label', (g.end - g.start) + ' beats');
+      li.appendChild(beats);
+      li.style.setProperty('--c', CHORD_LIGHTS[g.deg]);
       ol.appendChild(li);
     });
     wrap.append(label, ol);
     body.appendChild(wrap);
+  });
+}
+function markChart(bs) {
+  const base = songTimeline(song.current);
+  const cur = base.segs.indexOf(bs);
+  document.querySelectorAll('#chart-body li').forEach((li) => {
+    const i = Number(li.dataset.i);
+    li.className = i === cur ? 'now' : i === (cur + 1) % base.segs.length ? 'next' : i < cur ? 'past' : '';
   });
 }
 
@@ -352,7 +537,8 @@ function renderSongList() {
       shapes.title = used.length + ' shapes';
     }
     const tag = document.createElement('span'); tag.className = 'song-tag';
-    tag.textContent = playing ? 'Playing' : '';
+    if (playing) tag.textContent = 'Playing';
+    else if (x.id && lyricsFor(x)) { tag.textContent = 'Lyrics'; tag.classList.add('quiet'); }
     b.append(name, key, shapes, tag);
     b.addEventListener('click', (e) => selectSong(x.id, e.detail === 0));
     list.appendChild(b);
@@ -384,10 +570,73 @@ $('song-search').addEventListener('input', renderSongList);
 $('cheat').addEventListener('click', () => {
   song.cheat = !song.cheat;
   $('cheat').setAttribute('aria-checked', String(song.cheat));
-  renderSong();
 });
+$('mode-play').addEventListener('click', () => setMode('play'));
+$('mode-practice').addEventListener('click', () => setMode('practice'));
 $('chart-btn').addEventListener('click', () => toggleChart());
 $('chart-close').addEventListener('click', () => toggleChart(false));
+$('play-btn').addEventListener('click', playPause);
+$('restart-btn').addEventListener('click', () => { resetSong('running'); renderSong(); });
+$('speed-btn').addEventListener('click', cycleSpeed);
+
+// ---------- Lyrics dialog ----------
+// Paste words with chords; Lustre checks the chords against the song as you type.
+function checkLyrics() {
+  const text = $('lyrics-text').value;
+  const out = $('lyrics-check');
+  out.className = 'lyrics-check';
+  if (!text.trim()) { out.textContent = ''; return; }
+  const a = alignLyrics(parseLyrics(text), song.current, song.current.key);
+  if (!a.markers) { out.textContent = 'No chords found yet. Lustre needs them to know when each line is sung.'; out.classList.add('warn'); return; }
+  const n = a.markers + (a.markers === 1 ? ' chord change' : ' chord changes');
+  if (a.mismatch) {
+    out.textContent = n + ' found. On line ' + a.mismatch.line + ', the song has ' + chordName(song.current.key, a.mismatch.expected) + ' where you wrote ' + a.mismatch.found + ', so the words may drift from there.';
+    out.classList.add('warn');
+  } else {
+    out.textContent = n + ' found, and they match the song.';
+    out.classList.add('ok');
+  }
+}
+function openLyrics() {
+  if (!song.current) return;
+  if (song.status === 'running') song.status = 'paused';
+  $('lyrics').hidden = false;
+  $('lyrics-song').textContent = song.current.title + ', ' + song.current.artist;
+  $('lyrics-text').value = lyricsFor(song.current) || '';
+  $('lyrics-remove').hidden = savedLyrics(song.current.id) === null;
+  checkLyrics();
+  $('lyrics-text').focus();
+  renderSong();
+}
+function closeLyrics() {
+  if ($('lyrics').hidden) return;
+  $('lyrics').hidden = true;
+  $('lyrics-btn').focus();
+}
+function saveLyrics(text) {
+  try {
+    if (text === null) localStorage.removeItem(LYRICS_KEY(song.current.id));
+    else localStorage.setItem(LYRICS_KEY(song.current.id), text);
+  } catch (e) { /* private browsing: keep them for this visit only */ song.current.lyrics = text || song.current.lyrics; }
+  buildPlay();
+  resetSong();
+  closeLyrics();
+  renderSong();
+}
+$('lyrics-btn').addEventListener('click', openLyrics);
+$('lyrics-close').addEventListener('click', closeLyrics);
+$('lyrics-scrim').addEventListener('click', closeLyrics);
+$('lyrics-text').addEventListener('input', checkLyrics);
+$('lyrics-save').addEventListener('click', () => saveLyrics($('lyrics-text').value.trim() ? $('lyrics-text').value : null));
+$('lyrics-remove').addEventListener('click', () => saveLyrics(null));
+
+// The top bar steps back while a song plays and comes back when you move the mouse.
+let awakeTimer = 0;
+window.addEventListener('pointermove', () => {
+  document.body.classList.add('pointer-awake');
+  clearTimeout(awakeTimer);
+  awakeTimer = setTimeout(() => document.body.classList.remove('pointer-awake'), 2500);
+});
 
 // The cue sits just right of the chord hand and follows it.
 const cuePos = { x: null, y: null };
@@ -402,7 +651,8 @@ function placeCue(dt) {
     py = ids.reduce((a, i) => a + hands.left[i].y, 0) / 5 * H;
   }
   const maxX = W - (song.chart ? 440 : 0) - 240;
-  const tx = Math.max(24, Math.min(maxX, px + 190)), ty = Math.max(150, Math.min(H - 340, py - 120));
+  const top = song.current ? 340 : 150;
+  const tx = Math.max(24, Math.min(maxX, px + 190)), ty = Math.max(top, Math.min(H - 340, py - 120));
   const k = cuePos.x === null ? 1 : 1 - Math.exp(-dt / 120);
   cuePos.x = (cuePos.x ?? tx) + (tx - (cuePos.x ?? tx)) * k;
   cuePos.y = (cuePos.y ?? ty) + (ty - (cuePos.y ?? ty)) * k;
@@ -535,6 +785,8 @@ function loop(now) {
   }
 
   const demoShape = demo.on ? runDemo(now) : null;
+  songTick(dt);
+  renderPrompt();
   placeCue(dt);
   renderer.draw({
     now, dt,
@@ -555,6 +807,7 @@ function loop(now) {
 
 renderRail();
 renderChord();
+setMode('play');
 renderSong();
 // On Macs, camera Reactions can turn chord shapes into balloons. The tip
 // shows for a few seconds once the camera is on, when it matters.
