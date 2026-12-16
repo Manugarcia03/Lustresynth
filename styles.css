@@ -383,3 +383,15 @@ body.song-running:not(.pointer-awake) .top, body.song-running:not(.pointer-awake
 .lyrics-sync:focus-visible { outline: 2px solid #4fd8c4; outline-offset: 2px; }
 .lyrics-sync[hidden] { display: none; }
 .prompt.syncing .tk-ch { visibility: hidden; }
+
+/* Audit, Dec 15: one text size across the top bar (the song button inherited 16px),
+   selects as wide as their value, the settings menu as label + value with a key list,
+   and the lyrics box in the same face as everything else. */
+.song-btn, .view-menu .pill-btn { font-size: 14px; }
+.pill select { field-sizing: content; }
+.view-menu { min-width: 236px; }
+.view-menu .pill-btn { justify-content: space-between; color: #a7a7b0; padding: 0 14px; }
+.menu-keys { display: grid; grid-template-columns: auto 1fr; column-gap: 14px; row-gap: 6px; margin: 6px 14px 6px; max-width: none; font-size: 12px; line-height: 1.4; }
+.menu-keys dt { color: #f4f4f6; font-weight: 500; font-variant-numeric: tabular-nums; }
+.menu-keys dd { margin: 0; color: #8e8e98; }
+.lyrics-box textarea { font-family: inherit; font-size: 15px; line-height: 1.6; }

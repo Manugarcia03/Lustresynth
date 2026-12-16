@@ -2,7 +2,7 @@ import { KEYS, DEGREES, CHORD_LIGHTS, chordPcs, chordName, numeral, voiceLead, b
 import { fingersUp, classifyChord, Stabilizer, assignHands, rightControls, HandSmoother } from './gesture.js';
 import { Engine, SOUND_PRESETS } from './audio.js';
 import { Renderer, hexToRgb } from './visuals.js';
-import { SONGS, songTimeline, formTimeline, parseLyrics, alignLyrics, alignPlain, hasChords } from './songs.js';
+import { SONGS, songTimeline, formTimeline, formSections, parseLyrics, alignLyrics, alignPlain, hasChords } from './songs.js';
 
 const $ = (id) => document.getElementById(id);
 const video = $('cam');
@@ -172,21 +172,21 @@ window.addEventListener('keydown', (e) => {
   const typing = ['SELECT', 'INPUT', 'TEXTAREA'].includes(e.target.tagName);
   if (typing || !$('songs').hidden || !$('lyrics').hidden) return;
   if (e.code === 'Space' && song.sync) { e.preventDefault(); tapLine(); return; }
-  if (e.code === 'Space' && song.current) { e.preventDefault(); playPause(); return; }
+  if (e.code === 'Space' && song.current) { e.preventDefault(); if (e.target.tagName === 'BUTTON') e.target.blur(); playPause(); return; }
   if (e.key >= '1' && e.key <= '6') { state.keyboardChord = Number(e.key) - 1; setChord(state.keyboardChord); }
   else if (e.key === '0') { state.keyboardChord = null; setChord(null); }
   else if (e.key === '[' && song.current) transpose(-1);
   else if (e.key === ']' && song.current) transpose(1);
   else if (e.key === 'c' || e.key === 'C') cycleCamera();
   else if (e.key === 'v' || e.key === 'V') cycleVisuals();
-  else if (e.key === 'w' || e.key === 'W') cycleWordmark();
 });
 
+const cap = (w) => w.charAt(0).toUpperCase() + w.slice(1);
 const CAM_MODES = { off: 0, dim: 0.12, full: 0.85 };
 function cycleCamera() {
   const order = ['off', 'dim', 'full'];
   state.camMode = order[(order.indexOf(state.camMode) + 1) % order.length];
-  $('cam-btn').textContent = 'Camera: ' + state.camMode;
+  $('cam-val').textContent = cap(state.camMode);
 }
 $('cam-btn').addEventListener('click', cycleCamera);
 // mercury: dust orbits your left hand, one ring per note, chrome chord name (default)
@@ -194,20 +194,12 @@ $('cam-btn').addEventListener('click', cycleCamera);
 function cycleVisuals() {
   const order = ['mercury', 'off'];
   state.visMode = order[(order.indexOf(state.visMode) + 1) % order.length];
-  $('vis-btn').textContent = 'Visuals: ' + state.visMode;
+  $('vis-val').textContent = cap(state.visMode);
   $('chord-name').classList.toggle('chrome', chromeName());
 }
 // The chord name is liquid chrome in mercury mode, plain with effects off.
 function chromeName() { return state.visMode === 'mercury'; }
 $('vis-btn').addEventListener('click', cycleVisuals);
-
-// Wordmark options to compare in place: lit full stop, plain sans.
-const WORDMARKS = ['wm-serif', 'wm-dot', 'wm-plain'];
-function cycleWordmark() {
-  const now = WORDMARKS.find((c) => $('wordmark').classList.contains(c));
-  const next = WORDMARKS[(WORDMARKS.indexOf(now) + 1) % WORDMARKS.length];
-  for (const el of [$('wordmark'), $('start-name')].filter(Boolean)) { el.classList.remove(now); el.classList.add(next); }
-}
 
 // Live finger readout under the chord name: shows what the camera sees.
 function renderLive(up, chosen) {
@@ -442,7 +434,7 @@ function renderSong() {
   $('play-btn').setAttribute('aria-label', running ? 'Pause the song' : 'Play the song');
   $('play-icon-pause').style.display = running ? '' : 'none';
   $('play-icon-play').style.display = running ? 'none' : '';
-  $('restart-btn').hidden = song.status !== 'paused';
+  $('restart-btn').style.visibility = song.status === 'paused' ? '' : 'hidden';
   $('speed-btn').textContent = 'Speed ' + Math.round(song.speed * 100) + '%';
   $('lyrics-btn').textContent = lyricsFor(song.current) ? 'Lyrics' : 'Add lyrics';
   if (song.chart) renderChart();
@@ -527,7 +519,7 @@ function renderPrompt() {
   const firstName = chordName(state.keyIdx, segs[0].deg);
   let hint = '';
   $('prompt').classList.remove('syncing');
-  if (song.status === 'ready') hint = song.note || (state.degree === segs[0].deg ? 'Press Space to start' : 'Play ' + firstName + ' to start, or press Space');
+  if (song.status === 'ready') hint = song.note || (state.degree === segs[0].deg || song.cheat ? 'Press Space to start' : 'Play ' + firstName + ' to start, or press Space');
   else if (song.status === 'paused') hint = 'Paused. Press Space to go on';
   else if (line.label) {
     const words = lines.slice(li + 1).find((x) => !x.label && x.start > t);
@@ -549,9 +541,9 @@ function renderPrompt() {
   let mode = null, target = seg, left = 0;
   const nextSeg = segs[si + 1] || segs[0];
   if (song.status === 'ready') { mode = 'start'; target = segs[0]; }
-  else if (counting) { mode = 'next'; target = segs[0]; left = Math.ceil(-t - 1e-6); }
+  else if (counting && song.status !== 'paused') { mode = 'next'; target = segs[0]; left = Math.ceil(-t - 1e-6); }
   else if (song.waiting) { mode = 'now'; target = segs.find((x) => x.start >= t) || nextSeg; }
-  else if (seg.end - t <= countdownLen(seg)) { mode = 'next'; target = nextSeg; left = Math.ceil(seg.end - t - 1e-6); }
+  else if (song.status !== 'paused' && seg.end - t <= countdownLen(seg)) { mode = 'next'; target = nextSeg; left = Math.ceil(seg.end - t - 1e-6); }
   else if (!correct && (graceOver || song.status === 'paused')) { mode = 'now'; target = seg; }
   const cue = $('cue');
   cue.hidden = false;
@@ -569,11 +561,87 @@ function renderPrompt() {
   const dots = $('cue-beats').children;
   const total = mode === 'next' ? (counting ? countIn() : countdownLen(seg)) : 0;
   [...dots].forEach((d, i) => { d.hidden = i >= total; d.classList.toggle('on', i < left); });
-  if (song.chart) markChart(base.segs.indexOf(bs));
+  if (song.chart) { if (song.current.form) markChartForm(t); else markChart(base.segs.indexOf(bs)); }
   document.body.classList.toggle('song-running', song.status === 'running');
 }
 
+// With a song map, the chart lists the intro and each section once, in the
+// order they first come, each with its chords and how many beats they last.
+function chartModel(s) {
+  const f = s.form, blocks = [], runs = [], keys = new Map();
+  const total = (d) => d.reduce((x, y) => x + y, 0);
+  let t = 0;
+  const parts = [];
+  if (f.intro) { parts.push({ label: 'Intro', pats: [{ pat: f.intro, start: 0, end: total(f.intro.durs) }] }); t = total(f.intro.durs); }
+  formSections(s).forEach((x) => {
+    const label = x.name.replace(/\s*\d+$/, '');
+    const piece = { pat: f.loops[x.loop], start: t, end: t + x.beats };
+    const last = parts[parts.length - 1];
+    if (last && last.label === label && label !== 'Intro') last.pats.push(piece); else parts.push({ label, pats: [piece] });
+    t += x.beats;
+  });
+  parts.forEach((p) => {
+    const key = p.label + '|' + p.pats.map((x) => x.pat.chords.join('.')).join('/');
+    if (!keys.has(key)) { keys.set(key, blocks.length); blocks.push({ label: p.label, pats: p.pats.map((x) => x.pat) }); }
+    runs.push({ block: keys.get(key), pieces: p.pats });
+  });
+  return { blocks, runs, length: t };
+}
+function chartAt(m, t) {
+  t = ((t % m.length) + m.length) % m.length;
+  for (const r of m.runs) {
+    let offset = 0;
+    for (const pc of r.pieces) {
+      const n = pc.pat.chords.length;
+      if (t >= pc.start && t < pc.end) {
+        const loop = pc.pat.durs.reduce((x, y) => x + y, 0);
+        let u = (t - pc.start) % loop, j = 0;
+        while (u >= pc.pat.durs[j]) { u -= pc.pat.durs[j]; j++; }
+        return { block: r.block, j: offset + j, end: t - u + pc.pat.durs[j] };
+      }
+      offset += n;
+    }
+  }
+  return { block: 0, j: 0, end: 0 };
+}
+function markChartForm(t) {
+  const m = song.chartModel; if (!m) return;
+  const now = chartAt(m, Math.max(0, t)), next = chartAt(m, now.end + 1e-6);
+  document.querySelectorAll('#chart-body li').forEach((li) => {
+    const b = Number(li.dataset.b), j = Number(li.dataset.j);
+    li.className = b === now.block && j === now.j ? 'now' : b === next.block && j === next.j ? 'next' : '';
+  });
+}
 function renderChart() {
+  if (song.current.form) {
+    $('chart-title').textContent = song.current.title;
+    $('chart-meta').textContent = song.current.artist + ', ' + KEYS[state.keyIdx].name + ', ' + song.current.bpm + ' bpm';
+    const body = $('chart-body');
+    body.innerHTML = '';
+    const m = song.chartModel = chartModel(song.current);
+    m.blocks.forEach((blk, bi) => {
+      const wrap = document.createElement('div');
+      wrap.className = 'chart-sec';
+      const label = document.createElement('span');
+      label.textContent = blk.label;
+      const ol = document.createElement('ol');
+      let j = 0;
+      blk.pats.forEach((pat) => pat.chords.forEach((deg, k) => {
+        const li = document.createElement('li');
+        li.dataset.b = bi; li.dataset.j = j++;
+        setChordText(li, chordName(state.keyIdx, deg));
+        const beats = document.createElement('small');
+        beats.textContent = String(pat.durs[k]);
+        beats.setAttribute('aria-label', pat.durs[k] + ' beats');
+        li.appendChild(beats);
+        li.style.setProperty('--c', CHORD_LIGHTS[deg]);
+        ol.appendChild(li);
+      }));
+      wrap.append(label, ol);
+      body.appendChild(wrap);
+    });
+    return;
+  }
   $('chart-title').textContent = song.current.title;
   $('chart-meta').textContent = song.current.artist + ', ' + KEYS[state.keyIdx].name + ', ' + song.current.bpm + ' bpm';
   const body = $('chart-body');
@@ -652,7 +720,7 @@ function renderSongList() {
   if (rows.length === 1 && q) {
     const empty = document.createElement('p');
     empty.className = 'songs-empty';
-    empty.textContent = 'No songs match “' + $('song-search').value.trim() + '”. More songs are coming.';
+    empty.textContent = 'No songs match “' + $('song-search').value.trim() + '”.';
     list.appendChild(empty);
   }
 }
@@ -862,7 +930,7 @@ $('go').addEventListener('click', async () => {
     const name = err && err.name;
     $('err').textContent = name === 'NotAllowedError'
       ? 'Camera access was blocked. Allow it in the browser’s address bar, then try again.'
-      : 'Something didn’t load (' + (err && err.message ? err.message : 'unknown error') + '). Check your internet connection and that the page is opened through localhost.';
+      : 'Lustre couldn’t load everything it needs. Check your connection and try again.';
   }
 });
 
