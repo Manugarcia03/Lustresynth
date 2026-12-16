@@ -22,9 +22,13 @@ Hold both hands up in front of your camera.
 
 **Right hand shapes the sound:** raise it for volume, move it left and right for brightness, pinch thumb and index for an arpeggio.
 
-**Song mode:** pick a song from the library and Lustre shows the next hand shape beside your left hand. It waits until you play it, so you can learn at your own pace. Transpose with the − and + in the Key control.
+**Song mode:** pick a song and Lustre sets the key and the tempo. The words sit at the top, with the chord letters above them. One line runs under the words of the chord you're playing and empties as its beats pass: when it runs out, change chord. The next shape appears beside your left hand just before each change. Play the first chord (or press Space) to start.
 
-**Keyboard:** 1 to 6 play chords, 0 mutes, C cycles the camera (off, dim, full), V switches the visuals, [ and ] transpose in song mode.
+- **Play along** moves at the song's tempo. **Practice** waits for you at every change.
+- **Speed** slows a song down to learn it. Transpose with the − and + in the Key control.
+- **Lyrics:** Amazing Grace comes with its words. For any other song, choose Add lyrics and paste a chord sheet, with chords in brackets (`[G]Amazing grace, how [C]sweet`) or on the line above the words. Lustre lines the words up with the song's timing and keeps them in your browser only.
+
+**Keyboard:** 1 to 6 play chords, 0 mutes, Space plays or pauses a song, C cycles the camera (off, dim, full), V switches the visuals, [ and ] transpose in song mode.
 
 Works best in Chrome on a laptop or desktop. On a Mac, turn off camera Reactions in Video Effects, or a peace sign turns into balloons.
 
@@ -50,5 +54,5 @@ Plain HTML, CSS and JavaScript modules, no build step.
 - `src/music.js`: all 24 keys, chord sets, voice leading
 - `src/audio.js`: Tone.js sound engine, brightness filter, reverb, arpeggio
 - `src/visuals.js`: Mercury Choir, the canvas visuals: each held note is an orbit of mercury dust around your palm, and on a chord change the dust flows to the nearest new note
-- `src/songs.js`: the song library and song-mode stepping
+- `src/songs.js`: the song library, song timing, and reading pasted lyrics
 - `src/main.js`: wiring, interface and shortcuts
