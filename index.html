@@ -113,17 +113,15 @@
         <button type="button" class="icon-btn" id="lyrics-close" aria-label="Close lyrics"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="#c9c9d1" stroke-width="1.6" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
       </div>
       <div class="lyrics-how">
-        <p>Paste the words of the song from any lyrics site. You don’t need the chords: Lustre already knows them and lines your words up with the music.</p>
-        <p>Keep the blank lines between verses and choruses so Lustre can tell the sections apart. If a line comes in early or late, choose Sync words: play the song once and tap Space each time you start singing a line.</p>
-        <p class="lyrics-alt">Have a chord sheet, with chords in [brackets] or above the words? Paste that instead and Lustre uses its chords to place the words exactly.</p>
+        <p>Paste the words. Lustre adds the chords and keeps them in time with the song.</p>
       </div>
       <label class="lyrics-box"><span class="sr-only">Lyrics</span><textarea id="lyrics-text" spellcheck="false" placeholder="Paste the lyrics here"></textarea></label>
       <p class="lyrics-check" id="lyrics-check" role="status"></p>
       <div class="lyrics-foot">
-        <span>Saved in this browser only. Nothing is uploaded.</span>
+        <span>Saved in this browser only.</span>
         <div class="lyrics-actions">
           <button type="button" class="chart-btn" id="lyrics-remove">Remove lyrics</button>
-          <button type="button" class="lyrics-sync" id="lyrics-sync" hidden>Sync words</button>
+          <button type="button" class="lyrics-sync" id="lyrics-sync" hidden title="Play the song once and tap Space as you start each line">Sync words</button>
           <button type="button" class="lyrics-save" id="lyrics-save">Save lyrics</button>
         </div>
       </div>

@@ -651,19 +651,22 @@ function checkLyrics() {
     const a = alignPlain(text, song.current);
     if (!a.lineCount) { out.textContent = ''; return; }
     const synced = savedSync(song.current.id, text);
-    out.textContent = a.lineCount + (a.lineCount === 1 ? ' line' : ' lines') + ' in ' + a.sections + (a.sections === 1 ? ' section. ' : ' sections. ') +
-      (synced ? 'Synced to your timing.' : 'Lustre will time them with the song. If a line feels early or late, use Sync words.');
-    out.classList.add('ok');
+    let msg = a.lineCount + (a.lineCount === 1 ? ' line' : ' lines') + ', ' + a.sections + (a.sections === 1 ? ' section.' : ' sections.');
+    if (a.sections === 1 && a.lineCount > 8) msg += ' Leave a blank line between verses and choruses so Lustre can tell them apart.';
+    else if (synced) msg += ' Synced to your timing.';
+    else msg += ' If a line lands early or late, Sync words lets you tap in the timing.';
+    out.textContent = msg;
+    out.classList.add(a.sections === 1 && a.lineCount > 8 ? 'warn' : 'ok');
     $('lyrics-sync').hidden = false;
     return;
   }
   const a = alignLyrics(parseLyrics(text), song.current, song.current.key);
   const n = a.markers + (a.markers === 1 ? ' chord change' : ' chord changes');
   if (a.mismatch) {
-    out.textContent = n + ' found. On line ' + a.mismatch.line + ', the song has ' + chordName(song.current.key, a.mismatch.expected) + ' where you wrote ' + a.mismatch.found + ', so the words may drift from there.';
+    out.textContent = 'Chord sheet: ' + n + '. On line ' + a.mismatch.line + ', the song has ' + chordName(song.current.key, a.mismatch.expected) + ' where you wrote ' + a.mismatch.found + ', so the words may drift from there.';
     out.classList.add('warn');
   } else {
-    out.textContent = n + ' found, and they match the song.';
+    out.textContent = 'Chord sheet: ' + n + ', all matching the song.';
     out.classList.add('ok');
   }
 }
